@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@theme {
+  --color-sidebar: #0f0f0f;
+  --color-panel: #161616;
+  --color-surface: #1e1e1e;
+  --color-border: #2a2a2a;
+  --color-accent: #6366f1;
+  --color-accent-hover: #818cf8;
+  --color-text-primary: #f4f4f5;
+  --color-text-secondary: #a1a1aa;
+  --color-text-muted: #71717a;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #3f3f46 transparent;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+#root {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
