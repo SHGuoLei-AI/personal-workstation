@@ -5,12 +5,29 @@ export const IPC = {
 
   // Mail
   MAIL_ADD_ACCOUNT: 'mail:add-account',
+  MAIL_REMOVE_ACCOUNT: 'mail:remove-account',
   MAIL_LIST_ACCOUNTS: 'mail:list-accounts',
   MAIL_LIST_FOLDERS: 'mail:list-folders',
   MAIL_LIST_MESSAGES: 'mail:list-messages',
   MAIL_GET_MESSAGE: 'mail:get-message',
   MAIL_SEND: 'mail:send',
-  MAIL_NEW_MESSAGE: 'mail:new-message',
+  MAIL_SYNC_ACCOUNT: 'mail:sync-account',
+  MAIL_ARCHIVE_MESSAGES: 'mail:archive-messages',
+  MAIL_DELETE_MESSAGES: 'mail:delete-messages',
+  MAIL_MARK_READ: 'mail:mark-read',
+  MAIL_SYNC_PROGRESS: 'mail:sync-progress',
+  MAIL_NEW_MAIL: 'mail:new-mail',
+  MAIL_COLD_STORE: 'mail:cold-store',
+  MAIL_COLD_QUERY: 'mail:cold-query',
+  MAIL_COLD_COUNT: 'mail:cold-count',
+  MAIL_COLD_FILE_LIST: 'mail:cold-file-list',
+  MAIL_COLD_FILE_DELETE: 'mail:cold-file-delete',
+  MAIL_COLD_FILE_BACKUP: 'mail:cold-file-backup',
+  MAIL_COLD_FILE_RESTORE: 'mail:cold-file-restore',
+  MAIL_COLD_FILE_STATS: 'mail:cold-file-stats',
+  MAIL_GET_STATS: 'mail:get-stats',
+  MAIL_SEARCH: 'mail:search',
+  MAIL_RESET_DATA: 'mail:reset-data',
 
   // Agent (Wendy)
   AGENT_START_SESSION: 'agent:start-session',
@@ -18,6 +35,9 @@ export const IPC = {
   AGENT_LIST_SESSIONS: 'agent:list-sessions',
   AGENT_CHUNK: 'agent:chunk',
   AGENT_STATUS: 'agent:status',
+  AGENT_TOOL_LIST: 'agent:tool-list',
+  AGENT_TOOL_CALL: 'agent:tool-call',
+  AGENT_TOOL_CONFIRM: 'agent:tool-confirm',
 
   // PA
   PA_GET_SCHEDULE: 'pa:get-schedule',

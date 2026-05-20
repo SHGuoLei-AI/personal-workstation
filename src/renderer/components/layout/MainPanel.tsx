@@ -1,6 +1,6 @@
 import { useAppStore } from '../../stores/app-store';
 import { SearchPlaceholder } from '../search/SearchPlaceholder';
-import { MailPlaceholder } from '../mail/MailPlaceholder';
+import { MailPanel } from '../mail/MailPanel';
 import { CalendarPanel } from '../calendar/CalendarPanel';
 import { SchedulePanel } from '../schedule/SchedulePanel';
 import { WishlistPanel } from '../wishlist/WishlistPanel';
@@ -12,7 +12,7 @@ export function MainPanel() {
   return (
     <main className="flex-1 bg-[var(--color-panel)] overflow-hidden">
       {activeTab === 'search' && <SearchPlaceholder />}
-      {activeTab === 'mail' && <MailPlaceholder />}
+      {activeTab === 'mail' && <MailPanel />}
       {activeTab === 'calendar' && <CalendarPanel />}
       {activeTab === 'schedule' && <SchedulePanel />}
       {activeTab === 'wishlist' && <WishlistPanel />}

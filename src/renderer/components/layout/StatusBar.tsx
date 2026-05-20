@@ -1,0 +1,82 @@
+import { useAppStore } from '../../stores/app-store';
+import { useMailStore } from '../../stores/mail-store';
+import { usePaStore } from '../../stores/pa-store';
+
+const dotColors: Record<string, string> = {
+  running: 'bg-green-400',
+  starting: 'bg-yellow-400 animate-pulse',
+  stopped: 'bg-gray-500',
+  error: 'bg-red-400',
+};
+
+function ServiceDot({ label, status }: { label: string; status: string }) {
+  return (
+    <span className="flex items-center gap-1">
+      <span className={`w-1.5 h-1.5 rounded-full ${dotColors[status] || 'bg-gray-500'}`} />
+      <span className="text-[var(--color-text-muted)]">{label}</span>
+    </span>
+  );
+}
+
+export function StatusBar() {
+  const serviceStatus = useAppStore((s) => s.serviceStatus);
+  const syncProgress = useMailStore((s) => s.syncProgress);
+  const mailSyncing = useMailStore((s) => s.syncing.size > 0);
+  const paLoading = usePaStore((s) => s.loading);
+
+  const hasMailProgress = syncProgress && syncProgress.phase !== 'complete' && syncProgress.phase !== 'body-done';
+  const mailBusy = hasMailProgress || mailSyncing;
+  const showProgress = mailBusy || paLoading;
+
+  // Override email dot to pulse when actively communicating
+  const emailStatus = mailBusy ? 'starting' : serviceStatus.email;
+
+  let progressText = '';
+  let progressCurrent = 0;
+  let progressTotal = 0;
+  let showBar = false;
+
+  if (hasMailProgress) {
+    const p = syncProgress!;
+    if (p.phase === 'headers') {
+      progressText = `已获取 ${p.current} 封`;
+    } else if (p.phase === 'fetch-body') {
+      progressText = `拉取正文中... ${p.current}/${p.total}`;
+      progressCurrent = p.current;
+      progressTotal = p.total;
+      showBar = true;
+    } else if (p.phase === 'folder-list') {
+      progressText = '获取文件夹列表...';
+    }
+  } else if (mailSyncing) {
+    progressText = '邮件同步中...';
+  } else if (paLoading) {
+    progressText = 'PA 同步中...';
+  }
+
+  return (
+    <div className="shrink-0 h-6 px-3 bg-[var(--color-panel)] border-t border-[var(--color-border)] flex items-center gap-3 text-[11px] select-none">
+      <div className="flex items-center gap-2 shrink-0">
+        <ServiceDot label="邮件" status={emailStatus} />
+        <span className="text-[var(--color-border)]">|</span>
+        <ServiceDot label="PA" status={serviceStatus.pa} />
+        <span className="text-[var(--color-border)]">|</span>
+        <ServiceDot label="Wendy" status={serviceStatus.wendy} />
+      </div>
+
+      {showProgress && (
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          <span className="text-[var(--color-text-muted)] truncate">{progressText}</span>
+          {showBar && (
+            <div className="w-28 h-1 bg-[var(--color-border)] rounded-full overflow-hidden shrink-0">
+              <div
+                className="h-full bg-[var(--color-accent)] rounded-full transition-all duration-300"
+                style={{ width: `${progressTotal > 0 ? (progressCurrent / progressTotal) * 100 : 0}%` }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

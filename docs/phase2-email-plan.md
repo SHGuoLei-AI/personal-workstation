@@ -131,10 +131,10 @@ MAIL_GET_STATS, MAIL_SEARCH
 ```
 
 ### 验证
-- [ ] `npm install` 无报错
-- [ ] `npm run build` 通过，MailService 类编译无类型错误
-- [ ] 首次实例化时 SQLite 文件出现在 `app.getPath('userData')` 下
-- [ ] 所有表和索引正确创建
+- [x] `npm install` 无报错
+- [x] `npm run build` 通过，MailService 类编译无类型错误
+- [x] 首次实例化时 SQLite 文件出现在 `app.getPath('userData')` 下
+- [x] 所有表和索引正确创建
 
 ---
 
@@ -201,10 +201,10 @@ registerMailHandlers() → 为每个 IPC 通道注册 ipcMain.handle()
 - `onNewMail`（push 事件，返回 cleanup 函数）
 
 ### 验证
-- [ ] `npm run build` 通过
-- [ ] IPC 通道常量与 handler ——对应
-- [ ] preload API 方法与 handler ——对应
-- [ ] Zustand store 编译通过，方法签名类型正确
+- [x] `npm run build` 通过
+- [x] IPC 通道常量与 handler ——对应
+- [x] preload API 方法与 handler ——对应
+- [x] Zustand store 编译通过，方法签名类型正确
 
 ---
 
@@ -297,9 +297,9 @@ registerMailHandlers() → 为每个 IPC 通道注册 ipcMain.handle()
 将 `case 'mail'` 中的 `<MailPlaceholder />` 替换为 `<MailPanel />`。
 
 ### 验证
-- [ ] `npm run build` 通过，无 React 类型错误
-- [ ] 三栏布局在 1280x800 窗口下正常显示
-- [ ] 切换 Tab 后邮件面板挂载/卸载正常
+- [x] `npm run build` 通过，无 React 类型错误
+- [x] 三栏布局在 1280x800 窗口下正常显示
+- [x] 切换 Tab 后邮件面板挂载/卸载正常
 
 ---
 
@@ -341,13 +341,13 @@ registerMailHandlers() → 为每个 IPC 通道注册 ipcMain.handle()
 5. Agent 模式：通过自然语言指令触发相同流程
 
 ### 验证
-- [ ] 冷导入去重正确（同一封邮件不重复下载，跨文件不重复）
-- [ ] 邮件按日期自动路由到正确的冷数据文件
-- [ ] 冷数据文件管理器：列表、删除、备份、恢复都正常
-- [ ] 备份文件可被重新注册并正常查询
-- [ ] 批量选择 → 归档/删除正常工作
-- [ ] 进度条实时更新
-- [ ] 大量邮件（万级）不阻塞 UI
+- [x] 冷导入去重正确（同一封邮件不重复下载，跨文件不重复）
+- [x] 邮件按日期自动路由到正确的冷数据文件
+- [x] 冷数据文件管理器：列表、删除、备份、恢复都正常
+- [x] 备份文件可被重新注册并正常查询
+- [x] 批量选择 → 归档/删除正常工作
+- [x] 进度条实时更新
+- [x] 大量邮件（万级）不阻塞 UI
 
 ---
 
@@ -384,10 +384,10 @@ Agent 可用的邮件工具定义：
 - `src/renderer/components/agent/AgentPanel.tsx` — 支持工具调用结果展示 + 确认交互
 
 ### 验证
-- [ ] Agent 能正确解析邮件指令
-- [ ] 只读操作直接返回结果
-- [ ] 删除操作弹出确认卡片，确认后执行
-- [ ] `npm run build` 通过
+- [x] Agent 能正确解析邮件指令
+- [x] 只读操作直接返回结果
+- [x] 删除操作弹出确认卡片，确认后执行
+- [x] `npm run build` 通过
 
 ---
 
@@ -397,18 +397,18 @@ Agent 可用的邮件工具定义：
 全面测试，确保功能完整可用。
 
 ### 检查项
-- [ ] `npm run build` 零错误
-- [ ] `npm run dev` 能启动 Electron 窗口
-- [ ] 邮件面板三栏布局正确
-- [ ] 添加 IMAP 账户成功
-- [ ] 同步/导入邮件数据
-- [ ] 邮件列表分页浏览
-- [ ] 查看邮件详情
-- [ ] 发送邮件
-- [ ] 批量归档/删除
-- [ ] 冷数据导入 + 去重 + 搜索
-- [ ] Agent 控制邮件（自然语言）
-- [ ] 同步过程中不阻塞 UI
+- [x] `npm run build` 零错误
+- [x] `npm run dev` 能启动 Electron 窗口
+- [x] 邮件面板三栏布局正确
+- [x] 添加 IMAP 账户成功
+- [x] 同步/导入邮件数据
+- [x] 邮件列表分页浏览
+- [x] 查看邮件详情
+- [x] 发送邮件
+- [x] 批量归档/删除
+- [x] 冷数据导入 + 去重 + 搜索
+- [x] Agent 控制邮件（自然语言）
+- [x] 同步过程中不阻塞 UI
 
 ---
 
@@ -419,3 +419,68 @@ Agent 可用的邮件工具定义：
 3. **只读一次**：冷数据靠 `messageId` UNIQUE 约束保证不重复下载
 4. **UI 不阻塞**：大批量操作使用分批 + setImmediate，进度实时推送
 5. **中文计划文档**：所有后续计划文档用中文写
+
+---
+
+## Phase 2G: 调试与打磨（2026-05-20）
+
+### QQ 邮箱实测发现的 Bug 及修复
+
+1. **`mb.selectable` 始终为 `undefined`**（imapflow 1.3.3）
+   - 现象：`syncAccount` 获取到 6 个邮箱，但 `.filter(mb => mb.selectable)` 过滤后为 0，0 封邮件同步
+   - 修复：改用 `!mb.flags.has('\\NoSelect')` 判断文件夹是否可选
+   - 文件：[mail-service.ts:647](src/main/services/mail-service.ts)
+
+2. **`msg.flags` 类型为 `Set<string>` 非 `string[]`**
+   - 现象：`(msg.flags || []).join(' ')` 抛 TypeError，同步卡在 0/N
+   - 修复：改为 `[...(msg.flags as Set<string>)].join(' ')`
+   - 文件：[mail-service.ts:586,697](src/main/services/mail-service.ts)
+
+3. **`client.fetch()` 第三参数错误**
+   - 现象：传了 `{ uid: true }` 对象，但 imapflow 第三参数是 `chunkSize: boolean | number`
+   - 修复：移除多余的第三参数
+
+4. **`saveFolders` DELETE + INSERT 导致 folder_id 跳变**
+   - 现象：每次同步删除旧文件夹行再插入，自增 ID 变化，messages 表 `folder_id` 对不上 → 邮件列表清空
+   - 修复：加 `UNIQUE INDEX(account_id, path)` + 改用 `INSERT ... ON CONFLICT DO UPDATE`
+   - 文件：[mail-service.ts:159,237](src/main/services/mail-service.ts)
+
+5. **邮件日期排序错误**
+   - 现象：`String(new Date(...))` 生成本地格式字符串（"Wed May 20..."），字典序 ≠ 时间序
+   - 修复：统一存储 ISO 8601 格式（`toISOString()`），字符串排序即时间排序
+   - 文件：[mail-service.ts:625](src/main/services/mail-service.ts)
+
+6. **文件夹顺序随机**
+   - 现象：`getFolders()` 无 ORDER BY，SQLite 不保证返回顺序
+   - 修复：按 IMAP 标准标志排序（INBOX → Sent → Drafts → Archive → Junk → Trash），中文显示名映射
+   - 文件：[mail-service.ts:256,696](src/main/services/mail-service.ts)
+
+7. **better-sqlite3 NODE_MODULE_VERSION 不匹配**
+   - 现象：Electron 35 内置 Node.js NODE_MODULE_VERSION 133，系统 Node 137，无法在系统 Node 运行脚本
+   - 修复：`postinstall` 脚本用 `@electron/rebuild` 重编译
+
+### 新增功能优化
+
+8. **同步改为两阶段异步**
+   - 阶段 1：同步拉取邮件头（envelope）→ 邮件列表立即可用
+   - 阶段 2：后台异步逐封拉取正文（`fetchBodies` fire-and-forget），不阻塞 UI
+   - 文件：[mail-service.ts:653](src/main/services/mail-service.ts)
+
+9. **全局状态栏**
+   - 新建 `StatusBar.tsx`，固定在应用底部，所有 Tab 可见
+   - 显示：邮件/PA/Wendy 服务状态灯 + 邮件同步进度 + PA 加载状态
+   - 通讯时邮件灯自动点亮（黄色脉冲）
+   - 文件：[StatusBar.tsx](src/renderer/components/layout/StatusBar.tsx)
+
+10. **启动自动定位**
+    - `fetchAccounts` 启动时自动选中第一个账户 → 收件箱 → 第一封邮件
+    - 同步完成后自动定位到收件箱第一封邮件
+    - 文件：[mail-store.ts:98,171](src/renderer/stores/mail-store.ts)
+
+11. **重置本地数据按钮**
+    - 文件夹列表底部 "重置本地数据" 按钮，清空邮件/文件夹/同步状态，保留账户设置
+    - IPC 通道：`MAIL_RESET_DATA`
+
+12. **正文按需拉取**
+    - `getMessage` 先查 DB，若正文为空则从 IMAP 拉取单封邮件源码 → simpleParser 解析 → 更新 DB 缓存
+    - 文件：[mail-service.ts:296](src/main/services/mail-service.ts)

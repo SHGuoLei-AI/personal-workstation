@@ -4,6 +4,7 @@ import { IPC } from '../shared/ipc-channels';
 import { registerPaHandlers } from './ipc/pa-handlers';
 import { registerAgentHandlers } from './ipc/agent-handlers';
 import { registerBridgeHandlers } from './ipc/bridge-handlers';
+import { registerMailHandlers, initMailService } from './ipc/mail-handlers';
 
 let mainWindow: electron.BrowserWindow | null = null;
 
@@ -48,15 +49,21 @@ function registerIpcHandlers() {
   // Ping
   electron.ipcMain.handle(IPC.APP_PING, () => ({ status: 'ok', time: Date.now() }));
 
+  // Mail service
+  initMailService();
+
   // Service status
   electron.ipcMain.handle(IPC.APP_SERVICE_STATUS, () => ({
-    email: 'stopped' as const,
+    email: 'running' as const,
     wendy: 'stopped' as const,
-    pa: 'running' as const, // PA runs externally
+    pa: 'running' as const,
   }));
 
   // PA handlers
   registerPaHandlers();
+
+  // Mail handlers
+  registerMailHandlers();
 
   // Agent handlers (stub for Phase 3)
   registerAgentHandlers();

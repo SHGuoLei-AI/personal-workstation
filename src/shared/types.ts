@@ -22,19 +22,19 @@ export interface EmailFolder {
 
 export interface EmailMessage {
   id: string;
-  accountId: string;
-  folderId: number;
+  account_id: string;
+  folder_id: number;
   uid: number;
   subject: string;
-  fromName: string;
-  fromAddr: string;
-  toList: string;
+  from_name: string;
+  from_addr: string;
+  to_list: string;
   date: string;
   size: number;
   flags: string;
-  textBody?: string;
-  htmlBody?: string;
-  hasAttachments: boolean;
+  text_body?: string;
+  html_body?: string;
+  has_attachments: boolean;
 }
 
 // ── Schedule ──
@@ -122,3 +122,94 @@ export interface ServiceState {
   wendy: ServiceStatus;
   pa: ServiceStatus;
 }
+
+// ── Mail Sync ──
+export interface MailSyncProgress {
+  accountId: string;
+  folderPath: string;
+  phase: 'folder-list' | 'headers' | 'fetch-body' | 'body-done' | 'syncing' | 'complete';
+  current: number;
+  total: number;
+}
+
+export interface MailAccountConfig {
+  name: string;
+  email: string;
+  imapHost: string;
+  imapPort: number;
+  smtpHost: string;
+  smtpPort: number;
+  useTls: boolean;
+  authType: 'password' | 'oauth2';
+  password?: string;
+  accessToken?: string;
+}
+
+export interface MailQuery {
+  folderId?: number;
+  accountId?: string;
+  search?: string;
+  unreadOnly?: boolean;
+  limit?: number;
+  offset?: number;
+  sortBy?: 'date' | 'from' | 'subject';
+  sortOrder?: 'asc' | 'desc';
+}
+
+export type ColdStoreGranularity = 'year' | 'quarter' | 'month';
+
+export interface ColdStoreFile {
+  fileName: string;
+  accountId: string;
+  year: number;
+  quarter: number;
+  month: number;
+  startDate: string;
+  endDate: string;
+  messageCount: number;
+  totalSize: number;
+  path: string;
+  createdAt: string;
+}
+
+export interface ColdStoreStats {
+  totalFiles: number;
+  totalMessages: number;
+  totalSize: number;
+  oldestDate: string;
+  newestDate: string;
+}
+
+export interface MailStats {
+  accountId?: string;
+  total: number;
+  unread: number;
+  coldTotal: number;
+  coldSize: number;
+}
+
+export interface MailSearchResult {
+  source: 'hot' | 'cold';
+  messageId: string;
+  subject: string;
+  fromName: string;
+  fromAddr: string;
+  date: string;
+  snippet: string;
+}
+
+export interface AgentMailTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+export type MailToolName =
+  | 'list_mail'
+  | 'get_mail'
+  | 'list_accounts'
+  | 'mail_stats'
+  | 'cold_search'
+  | 'archive_mail'
+  | 'delete_mail'
+  | 'send_mail';
