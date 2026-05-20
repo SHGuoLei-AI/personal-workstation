@@ -13,7 +13,7 @@ function createWindow() {
     height: 800,
     minWidth: 900,
     minHeight: 600,
-    title: 'HelixPeak Personal Workstation',
+    title: 'HelixPeak 郭磊的个人工作台',
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,

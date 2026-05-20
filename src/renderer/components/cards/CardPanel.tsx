@@ -4,26 +4,36 @@ import { usePaStore } from '../../stores/pa-store';
 import type { BankCard } from '../../../shared/types';
 
 const CARD_FIELDS: { key: keyof BankCard; label: string }[] = [
-  { key: 'bank', label: 'Bank' },
-  { key: 'card_name', label: 'Card Name' },
-  { key: 'card_category', label: 'Category' },
-  { key: 'status', label: 'Status' },
-  { key: 'card_number', label: 'Card Number' },
-  { key: 'currency', label: 'Currency' },
-  { key: 'credit_limit', label: 'Credit Limit' },
-  { key: 'repayment', label: 'Repayment' },
-  { key: 'level', label: 'Level' },
-  { key: 'organization', label: 'Organization' },
-  { key: 'physical_card', label: 'Physical Card' },
-  { key: 'chip_type', label: 'Chip Type' },
-  { key: 'location', label: 'Location' },
-  { key: 'branch', label: 'Branch' },
-  { key: 'apply_date', label: 'Apply Date' },
-  { key: 'valid_period', label: 'Valid Period' },
-  { key: 'fee', label: 'Fee' },
-  { key: 'related_account', label: 'Related Account' },
-  { key: 'notes', label: 'Notes' },
+  { key: 'bank', label: '银行' },
+  { key: 'card_name', label: '卡名' },
+  { key: 'card_category', label: '卡种' },
+  { key: 'status', label: '状态' },
+  { key: 'card_number', label: '卡号' },
+  { key: 'currency', label: '币种' },
+  { key: 'credit_limit', label: '额度' },
+  { key: 'repayment', label: '还款' },
+  { key: 'level', label: '等级' },
+  { key: 'organization', label: '组织' },
+  { key: 'physical_card', label: '实体卡' },
+  { key: 'chip_type', label: '芯片类型' },
+  { key: 'location', label: '发卡地' },
+  { key: 'branch', label: '开户行' },
+  { key: 'apply_date', label: '申办时间' },
+  { key: 'valid_period', label: '有效期' },
+  { key: 'fee', label: '年费' },
+  { key: 'related_account', label: '关联账户' },
+  { key: 'notes', label: '备注' },
 ];
+
+const locationLabels: Record<string, string> = {
+  domestic: '国内',
+  overseas: '海外',
+};
+
+const categoryLabels: Record<string, string> = {
+  debit: '借记卡',
+  credit: '信用卡',
+};
 
 export function CardPanel() {
   const { cards, loading, error, fetchCards, selectedCard, fetchCard, updateCard, deleteCard, createCard } = usePaStore();
@@ -35,22 +45,38 @@ export function CardPanel() {
   const [editForm, setEditForm] = useState<Record<string, string>>({});
   const [creating, setCreating] = useState(false);
 
-  useEffect(() => { fetchCards(); }, []);
+  const [sortMode, setSortMode] = useState<'db' | 'bank'>('db');
+
+  useEffect(() => { fetchCards(undefined, undefined, sortMode === 'bank' ? 'bank' : undefined); }, []);
 
   const handleFilter = () => {
-    fetchCards(categoryFilter || undefined, locationFilter || undefined);
+    fetchCards(categoryFilter || undefined, locationFilter || undefined, sortMode === 'bank' ? 'bank' : undefined);
   };
 
-  const filtered = cards.filter((c) => {
-    if (!search) return true;
-    const q = search.toLowerCase();
-    return (
-      c.bank.toLowerCase().includes(q) ||
-      c.card_name.toLowerCase().includes(q) ||
-      (c.card_number && c.card_number.includes(q)) ||
-      (c.notes && c.notes.toLowerCase().includes(q))
-    );
-  });
+  const filtered = cards
+    .filter((c) => {
+      if (!search) return true;
+      const q = search.toLowerCase();
+      return (
+        c.bank.toLowerCase().includes(q) ||
+        c.card_name.toLowerCase().includes(q) ||
+        (c.card_number && c.card_number.includes(q)) ||
+        (c.notes && c.notes.toLowerCase().includes(q))
+      );
+    })
+    .sort((a, b) => {
+      if (sortMode === 'bank') {
+        const bankCmp = a.bank.localeCompare(b.bank);
+        if (bankCmp !== 0) return bankCmp;
+        return a.card_name.localeCompare(b.card_name);
+      }
+      const aOrd = a.display_order || 0;
+      const bOrd = b.display_order || 0;
+      if (aOrd === 0 && bOrd === 0) return 0;
+      if (aOrd === 0) return 1;
+      if (bOrd === 0) return -1;
+      return aOrd - bOrd;
+    });
 
   const handleCardClick = async (card: BankCard) => {
     setDetailId(card.id);
@@ -82,7 +108,7 @@ export function CardPanel() {
 
   const handleAdd = async () => {
     const card = await createCard(editForm);
-    await fetchCards(categoryFilter || undefined, locationFilter || undefined);
+    await fetchCards(categoryFilter || undefined, locationFilter || undefined, sortMode === 'bank' ? 'bank' : undefined);
     setDetailId(card.id);
     await fetchCard(card.id);
     setEditing(false);
@@ -92,7 +118,7 @@ export function CardPanel() {
   const handleSaveEdit = async () => {
     if (!selectedCard) return;
     await updateCard(selectedCard.id, editForm);
-    await fetchCards(categoryFilter || undefined, locationFilter || undefined);
+    await fetchCards(categoryFilter || undefined, locationFilter || undefined, sortMode === 'bank' ? 'bank' : undefined);
     setDetailId(selectedCard.id);
     await fetchCard(selectedCard.id);
     setEditing(false);
@@ -108,14 +134,12 @@ export function CardPanel() {
 
   const initialLoad = useRef(true);
 
-  // Auto-select first card on load, and keep detail in sync when filtered results change
   useEffect(() => {
     if (filtered.length === 0) {
       setDetailId(null);
       return;
     }
     if (!detailId || !filtered.some((c) => c.id === detailId)) {
-      // Only call fetchCard if we don't already have the detail loaded
       if (initialLoad.current || detailId !== filtered[0].id) {
         initialLoad.current = false;
         handleCardClick(filtered[0]);
@@ -123,16 +147,26 @@ export function CardPanel() {
     }
   }, [filtered, detailId]);
 
-  if (error) return <div className="p-4 text-red-400">Error: {error}</div>;
+  if (error) return <div className="p-4 text-red-400">错误: {error}</div>;
 
   return (
-    <div className="p-4">
-      <div className="flex items-center gap-2 mb-4">
+    <div className="p-4 h-full flex flex-col overflow-hidden">
+      <div className="flex items-center gap-2 mb-4 shrink-0">
+        <button
+          onClick={() => setSortMode(sortMode === 'db' ? 'bank' : 'db')}
+          className={`w-[110px] px-3 py-1.5 text-sm rounded border transition-colors shrink-0
+            ${sortMode === 'bank'
+              ? 'bg-[var(--color-accent)] border-[var(--color-accent)]'
+              : 'border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]'
+            }`}
+        >
+          {sortMode === 'bank' ? '按银行排序' : '默认排序'}
+        </button>
         <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)]">
           <Search size={14} className="text-[var(--color-text-muted)]" />
           <input
             className="flex-1 bg-transparent text-sm outline-none"
-            placeholder="Search cards..."
+            placeholder="搜索银行卡..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -145,31 +179,31 @@ export function CardPanel() {
           value={categoryFilter}
           onChange={(e) => { setCategoryFilter(e.target.value); }}
         >
-          <option value="">All types</option>
-          <option value="debit">Debit</option>
-          <option value="credit">Credit</option>
+          <option value="">全部类型</option>
+          <option value="debit">借记卡</option>
+          <option value="credit">信用卡</option>
         </select>
         <select
           className="px-2 py-1.5 text-sm rounded bg-[var(--color-surface)] border border-[var(--color-border)]"
           value={locationFilter}
           onChange={(e) => { setLocationFilter(e.target.value); }}
         >
-          <option value="">All locations</option>
-          <option value="domestic">Domestic</option>
-          <option value="overseas">Overseas</option>
+          <option value="">全部地区</option>
+          <option value="domestic">国内</option>
+          <option value="overseas">海外</option>
         </select>
         <button onClick={handleFilter} className="px-3 py-1.5 text-sm rounded bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)]">
-          Filter
+          筛选
         </button>
       </div>
 
       {loading ? (
-        <div className="text-sm text-[var(--color-text-muted)]">Loading...</div>
+        <div className="text-sm text-[var(--color-text-muted)]">加载中...</div>
       ) : (
-        <div className="flex gap-4">
-          <div className={`space-y-1 ${detailId ? 'w-1/2' : 'w-full'}`}>
+        <div className="flex gap-4 flex-1 min-h-0 overflow-hidden">
+          <div className={`space-y-1 overflow-y-auto ${detailId ? 'w-80' : 'w-full'}`}>
             {filtered.length === 0 ? (
-              <div className="text-sm text-[var(--color-text-muted)]">No cards found.</div>
+              <div className="text-sm text-[var(--color-text-muted)]">无匹配银行卡</div>
             ) : (
               filtered.map((c) => (
                 <button
@@ -183,10 +217,10 @@ export function CardPanel() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium">{c.bank}</span>
-                    <span className="text-xs text-[var(--color-text-muted)]">{c.card_category}</span>
+                    <span className="text-xs text-[var(--color-text-muted)]">{categoryLabels[c.card_category] || c.card_category}</span>
                   </div>
                   <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                    {c.card_name} {c.currency && `· ${c.currency}`} {c.location && `· ${c.location}`}
+                    {c.card_name} {c.currency && `· ${c.currency}`} {c.location && `· ${locationLabels[c.location] || c.location}`}
                   </div>
                   {c.card_number && (
                     <div className="text-xs font-mono text-[var(--color-text-secondary)] mt-0.5">{c.card_number}</div>
@@ -198,14 +232,13 @@ export function CardPanel() {
               onClick={handleStartCreate}
               className="w-full text-left p-3 rounded-lg border border-dashed border-[var(--color-text-muted)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] transition-colors flex items-center gap-2"
             >
-              <Plus size={16} /> Add New Card
+              <Plus size={16} /> 新增银行卡
             </button>
           </div>
 
-          {/* Creating: show add form */}
           {creating && (
-            <div className="w-1/2 p-4 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] h-fit sticky top-0">
-              <h3 className="font-semibold mb-3">New Card</h3>
+            <div className="flex-1 p-4 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] overflow-y-auto">
+              <h3 className="font-semibold mb-3">新增银行卡</h3>
               <div className="grid grid-cols-2 gap-x-3 gap-y-2 max-h-[calc(100vh-200px)] overflow-auto">
                 {CARD_FIELDS.map(({ key, label }) => (
                   <div key={key} className="flex flex-col gap-0.5">
@@ -219,22 +252,21 @@ export function CardPanel() {
                 ))}
               </div>
               <div className="flex items-center gap-2 mt-4">
-                <button onClick={handleAdd} className="flex items-center gap-1 px-3 py-1.5 text-xs rounded bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)]"><Plus size={14} /> Add</button>
+                <button onClick={handleAdd} className="flex items-center gap-1 px-3 py-1.5 text-xs rounded bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)]"><Plus size={14} /> 添加</button>
                 <button onClick={() => {
                   setEditing(false);
                   setCreating(false);
                   if (cards.length > 0) handleCardClick(cards[0]);
                   else setDetailId(null);
-                }} className="px-3 py-1.5 text-xs rounded border border-[var(--color-border)] hover:bg-[var(--color-panel)]">Cancel</button>
+                }} className="px-3 py-1.5 text-xs rounded border border-[var(--color-border)] hover:bg-[var(--color-panel)]">取消</button>
               </div>
             </div>
           )}
 
-          {/* Existing card: detail or edit */}
           {!creating && detailId && selectedCard && (
             editing ? (
-              <div className="w-1/2 p-4 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] h-fit sticky top-0">
-                <h3 className="font-semibold mb-3">Edit Card</h3>
+              <div className="flex-1 p-4 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] overflow-y-auto">
+                <h3 className="font-semibold mb-3">编辑银行卡</h3>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-2 max-h-[calc(100vh-200px)] overflow-auto">
                   {CARD_FIELDS.map(({ key, label }) => (
                     <div key={key} className="flex flex-col gap-0.5">
@@ -248,22 +280,24 @@ export function CardPanel() {
                   ))}
                 </div>
                 <div className="flex items-center gap-2 mt-4">
-                  <button onClick={handleSaveEdit} className="flex items-center gap-1 px-3 py-1.5 text-xs rounded bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)]"><Check size={14} /> Save</button>
-                  <button onClick={() => setEditing(false)} className="px-3 py-1.5 text-xs rounded border border-[var(--color-border)] hover:bg-[var(--color-panel)]">Cancel</button>
-                  <button onClick={handleDelete} className="ml-auto flex items-center gap-1 px-3 py-1.5 text-xs rounded text-red-400 hover:bg-red-400/10"><Trash2 size={14} /> Delete</button>
+                  <button onClick={handleSaveEdit} className="flex items-center gap-1 px-3 py-1.5 text-xs rounded bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)]"><Check size={14} /> 保存</button>
+                  <button onClick={() => setEditing(false)} className="px-3 py-1.5 text-xs rounded border border-[var(--color-border)] hover:bg-[var(--color-panel)]">取消</button>
+                  <button onClick={handleDelete} className="ml-auto flex items-center gap-1 px-3 py-1.5 text-xs rounded text-red-400 hover:bg-red-400/10"><Trash2 size={14} /> 删除</button>
                 </div>
               </div>
             ) : (
-              <div className="w-1/2 p-4 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] h-fit sticky top-0">
+              <div className="flex-1 p-4 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] overflow-y-auto">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="font-semibold">{selectedCard.bank} - {selectedCard.card_name}</h3>
                   <button onClick={handleStartEdit} className="p-1 rounded hover:bg-[var(--color-panel)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"><Edit3 size={16} /></button>
                 </div>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                  {Object.entries(selectedCard).filter(([k]) => !['id', 'created_at', 'updated_at'].includes(k)).map(([key, value]) => (
+                  {Object.entries(selectedCard).filter(([k]) => !['id', 'created_at', 'updated_at', 'display_order'].includes(k)).map(([key, value]) => (
                     value ? (
                       <div key={key} className="flex flex-col">
-                        <dt className="text-xs text-[var(--color-text-muted)] capitalize">{key.replace(/_/g, ' ')}</dt>
+                        <dt className="text-xs text-[var(--color-text-muted)]">
+                          {CARD_FIELDS.find((f) => f.key === key)?.label || key}
+                        </dt>
                         <dd className="text-sm">{String(value)}</dd>
                       </div>
                     ) : null

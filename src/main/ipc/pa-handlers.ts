@@ -49,10 +49,11 @@ export function registerPaHandlers() {
     paFetch('DELETE', `/api/wishlist/${id}`));
 
   // Cards
-  electron.ipcMain.handle(IPC.PA_GET_CARDS, async (_e, cardCategory?: string, locationType?: string) => {
+  electron.ipcMain.handle(IPC.PA_GET_CARDS, async (_e, cardCategory?: string, locationType?: string, sort?: string) => {
     const params = new URLSearchParams();
     if (cardCategory) params.set('card_category', cardCategory);
     if (locationType) params.set('location_type', locationType);
+    if (sort) params.set('sort', sort);
     return paFetch('GET', `/api/cards?${params.toString()}`);
   });
 

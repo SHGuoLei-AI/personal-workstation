@@ -36,8 +36,8 @@ const api = {
     electron.ipcRenderer.invoke(IPC.PA_DELETE_WISHLIST, id) as Promise<{ deleted: boolean }>,
 
   // Cards
-  getCards: (cardCategory?: string, locationType?: string) =>
-    electron.ipcRenderer.invoke(IPC.PA_GET_CARDS, cardCategory, locationType) as Promise<{ items: BankCard[]; total: number }>,
+  getCards: (cardCategory?: string, locationType?: string, sort?: string) =>
+    electron.ipcRenderer.invoke(IPC.PA_GET_CARDS, cardCategory, locationType, sort) as Promise<{ items: BankCard[]; total: number }>,
   getCard: (id: number) =>
     electron.ipcRenderer.invoke(IPC.PA_GET_CARD, id) as Promise<BankCard>,
   createCard: (data: Partial<BankCard>) =>

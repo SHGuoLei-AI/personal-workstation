@@ -4,7 +4,8 @@ import { usePaStore } from '../../stores/pa-store';
 
 type ViewMode = 'month' | 'week' | 'day';
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAYS = ['日', '一', '二', '三', '四', '五', '六'];
+const VIEW_LABELS: Record<ViewMode, string> = { month: '月', week: '周', day: '日' };
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
 function getMonthDays(year: number, month: number) {
@@ -95,21 +96,21 @@ export function CalendarPanel() {
       <div className="flex items-center justify-between px-4 py-2 border-b border-[var(--color-border)]">
         <div className="flex items-center gap-2">
           <button onClick={goPrev} className="p-1 rounded hover:bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"><ChevronLeft size={18} /></button>
-          <button onClick={goToday} className="px-2 py-0.5 text-xs rounded border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)]">Today</button>
+          <button onClick={goToday} className="px-2 py-0.5 text-xs rounded border border-[var(--color-border)] hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)]">今天</button>
           <button onClick={goNext} className="p-1 rounded hover:bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"><ChevronRight size={18} /></button>
           <h2 className="text-sm font-semibold ml-2">{titleStr}</h2>
         </div>
         <div className="flex rounded bg-[var(--color-surface)] border border-[var(--color-border)] overflow-hidden">
-          {(['month', 'week', 'day'] as ViewMode[]).map((v) => (
+          {(Object.entries(VIEW_LABELS) as [ViewMode, string][]).map(([v, label]) => (
             <button
               key={v}
               onClick={() => setView(v)}
-              className={`px-3 py-1 text-xs capitalize ${
+              className={`px-3 py-1 text-xs ${
                 view === v
                   ? 'bg-[var(--color-accent)] text-white'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]'
               }`}
-            >{v}</button>
+            >{label}</button>
           ))}
         </div>
       </div>
@@ -150,7 +151,7 @@ export function CalendarPanel() {
                               {e.title}
                             </div>
                           ))}
-                          {events.length > 3 && <span className="text-[10px] text-[var(--color-text-muted)]">+{events.length - 3} more</span>}
+                          {events.length > 3 && <span className="text-[10px] text-[var(--color-text-muted)]">+{events.length - 3} 更多</span>}
                         </button>
                       );
                     })}

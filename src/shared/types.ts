@@ -90,6 +90,7 @@ export interface BankCard {
   fee: string;
   related_account: string;
   notes: string;
+  display_order: number;
   created_at: string;
   updated_at: string;
 }

@@ -19,7 +19,7 @@ interface PaState {
   updateWishlist: (id: number, data: Partial<WishlistItem>) => Promise<void>;
   deleteWishlist: (id: number) => Promise<void>;
 
-  fetchCards: (category?: string, location?: string) => Promise<void>;
+  fetchCards: (category?: string, location?: string, sort?: string) => Promise<void>;
   fetchCard: (id: number) => Promise<void>;
   createCard: (data: Partial<BankCard>) => Promise<BankCard>;
   updateCard: (id: number, data: Partial<BankCard>) => Promise<void>;
@@ -80,10 +80,10 @@ export const usePaStore = create<PaState>((set) => ({
     set((s) => ({ wishlist: s.wishlist.filter((e) => e.id !== id) }));
   },
 
-  fetchCards: async (category, location) => {
+  fetchCards: async (category, location, sort) => {
     set({ loading: true, error: null });
     try {
-      const result = await window.electronAPI.getCards(category, location);
+      const result = await window.electronAPI.getCards(category, location, sort);
       set({ cards: result.items, loading: false });
     } catch (e) {
       set({ error: String(e), loading: false });

@@ -2,12 +2,12 @@ import { Search, Mail, CalendarDays, ListTodo, Heart, CreditCard } from 'lucide-
 import { useAppStore, type AppTab } from '../../stores/app-store';
 
 const tabs: { id: AppTab; icon: typeof Search; label: string }[] = [
-  { id: 'search', icon: Search, label: 'Search' },
-  { id: 'mail', icon: Mail, label: 'Mail' },
-  { id: 'calendar', icon: CalendarDays, label: 'Calendar' },
-  { id: 'schedule', icon: ListTodo, label: 'Schedule' },
-  { id: 'wishlist', icon: Heart, label: 'Wishlist' },
-  { id: 'cards', icon: CreditCard, label: 'Cards' },
+  { id: 'search', icon: Search, label: '搜索' },
+  { id: 'mail', icon: Mail, label: '邮件' },
+  { id: 'calendar', icon: CalendarDays, label: '日历' },
+  { id: 'schedule', icon: ListTodo, label: '日程' },
+  { id: 'wishlist', icon: Heart, label: '心愿' },
+  { id: 'cards', icon: CreditCard, label: '卡片' },
 ];
 
 export function Sidebar() {
