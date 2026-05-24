@@ -1,10 +1,15 @@
 import * as electron from 'electron';
 import { IPC } from '../../shared/ipc-channels';
+import { getSettings } from '../services/settings-service';
 
-const PA_BASE_URL = process.env.PA_URL || 'http://localhost:8090';
+function getPaBaseUrl(): string {
+  const url = getSettings().paUrl;
+  return url || 'http://localhost:8090';
+}
 
 async function paFetch(method: string, path: string, body?: unknown) {
-  const res = await fetch(`${PA_BASE_URL}${path}`, {
+  const base = getPaBaseUrl();
+  const res = await fetch(`${base}${path}`, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,

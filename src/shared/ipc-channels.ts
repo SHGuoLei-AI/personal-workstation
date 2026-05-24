@@ -6,6 +6,7 @@ export const IPC = {
   // Mail
   MAIL_ADD_ACCOUNT: 'mail:add-account',
   MAIL_REMOVE_ACCOUNT: 'mail:remove-account',
+  MAIL_UPDATE_ACCOUNT: 'mail:update-account',
   MAIL_LIST_ACCOUNTS: 'mail:list-accounts',
   MAIL_LIST_FOLDERS: 'mail:list-folders',
   MAIL_LIST_MESSAGES: 'mail:list-messages',
@@ -58,6 +59,10 @@ export const IPC = {
   BRIDGE_SEND: 'bridge:send',
   BRIDGE_CHECK: 'bridge:check',
   BRIDGE_REPLY: 'bridge:reply',
+
+  // Settings
+  SETTINGS_GET: 'settings:get',
+  SETTINGS_SET: 'settings:set',
 
   // Unified
   SEARCH_ALL: 'search:all',

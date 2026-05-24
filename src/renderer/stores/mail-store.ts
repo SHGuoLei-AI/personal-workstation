@@ -35,6 +35,7 @@ interface MailState {
   fetchAccounts: () => Promise<void>;
   addAccount: (config: MailAccountConfig) => Promise<void>;
   removeAccount: (accountId: string) => Promise<void>;
+  updateAccount: (accountId: string, config: Partial<MailAccountConfig>) => Promise<void>;
 
   // Folders
   fetchFolders: (accountId: string) => Promise<void>;
@@ -66,11 +67,11 @@ interface MailState {
   fetchStats: (accountId?: string) => Promise<void>;
 
   // Reset
-  resetData: () => Promise<void>;
+  resetData: (accountId: string) => Promise<void>;
 
   // Selection
-  selectAccount: (accountId: string) => void;
-  selectFolder: (accountId: string, folderId: number) => void;
+  selectAccount: (accountId: string) => Promise<void>;
+  selectFolder: (accountId: string, folderId: number) => Promise<void>;
 
   // Push listeners
   initPushListeners: () => () => void;
@@ -148,6 +149,19 @@ export const useMailStore = create<MailState>((set, get) => ({
     }
   },
 
+  updateAccount: async (accountId, config) => {
+    set({ loading: true, error: null });
+    try {
+      const updated = await window.electronAPI.updateMailAccount(accountId, config);
+      set((s) => ({
+        accounts: s.accounts.map((a) => a.id === accountId ? updated : a),
+        loading: false,
+      }));
+    } catch (e) {
+      set({ error: String(e), loading: false });
+    }
+  },
+
   fetchFolders: async (accountId) => {
     try {
       const folders = await window.electronAPI.listMailFolders(accountId);
@@ -161,7 +175,12 @@ export const useMailStore = create<MailState>((set, get) => ({
     set({ loading: true, error: null });
     try {
       const result = await window.electronAPI.listMailMessages(query);
-      set({ messages: result.items, totalMessages: result.total, loading: false });
+      set((s) => ({
+        messages: result.items,
+        totalMessages: result.total,
+        loading: false,
+        selectedMessage: result.items.length > 0 ? s.selectedMessage : null,
+      }));
     } catch (e) {
       set({ error: String(e), loading: false });
     }
@@ -185,6 +204,7 @@ export const useMailStore = create<MailState>((set, get) => ({
   },
 
   syncAccount: async (accountId) => {
+    if (get().syncing.has(accountId)) return;
     set((s) => ({ syncing: new Set(s.syncing).add(accountId) }));
     try {
       await window.electronAPI.syncMailAccount(accountId);
@@ -340,19 +360,32 @@ export const useMailStore = create<MailState>((set, get) => ({
     }
   },
 
-  resetData: async () => {
-    await window.electronAPI.resetMailData();
+  resetData: async (accountId) => {
+    await window.electronAPI.resetMailData(accountId);
     set({ messages: [], totalMessages: 0, selectedMessage: null, syncProgress: null, searchResults: [], coldStats: {}, coldFiles: {} });
   },
 
-  selectAccount: (accountId) => {
-    set({ selectedAccountId: accountId });
-    get().fetchFolders(accountId);
+  selectAccount: async (accountId) => {
+    set({ selectedAccountId: accountId, selectedMessage: null, selectedFolderId: null, messages: [], totalMessages: 0 });
+    await get().fetchFolders(accountId);
+    const folders = get().folders[accountId] || [];
+    if (folders.length > 0) {
+      set({ selectedFolderId: folders[0].id });
+      await get().fetchMessages({ accountId, folderId: folders[0].id });
+      const messages = get().messages;
+      if (messages.length > 0) {
+        await get().selectMessage(messages[0].id);
+      }
+    }
   },
 
-  selectFolder: (accountId, folderId) => {
-    set({ selectedFolderId: folderId });
-    get().fetchMessages({ accountId, folderId });
+  selectFolder: async (accountId, folderId) => {
+    set({ selectedFolderId: folderId, selectedMessage: null, messages: [], totalMessages: 0 });
+    await get().fetchMessages({ accountId, folderId });
+    const messages = get().messages;
+    if (messages.length > 0) {
+      await get().selectMessage(messages[0].id);
+    }
   },
 
   initPushListeners: () => {

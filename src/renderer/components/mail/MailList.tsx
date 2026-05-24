@@ -12,6 +12,7 @@ export function MailList() {
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
+  const [jumpInput, setJumpInput] = useState('');
   const totalPages = Math.max(1, Math.ceil(totalMessages / PAGE_SIZE));
 
   const loadPage = useCallback((p: number) => {
@@ -53,6 +54,14 @@ export function MailList() {
     if (!selectedAccountId || selectedIds.size === 0) return;
     deleteMessages(selectedAccountId, [...selectedIds]);
     setSelectedIds(new Set());
+  };
+
+  const handleJump = () => {
+    const target = parseInt(jumpInput, 10);
+    if (Number.isFinite(target) && target >= 1 && target <= totalPages) {
+      loadPage(target - 1);
+      setJumpInput('');
+    }
   };
 
   if (loading) {
@@ -151,7 +160,20 @@ export function MailList() {
             className="px-2 py-0.5 rounded border border-[var(--color-border)] disabled:opacity-30 hover:bg-[var(--color-surface)]">
             上一页
           </button>
-          <span className="text-[var(--color-text-muted)]">第 {page + 1}/{totalPages} 页</span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[var(--color-text-muted)]">第 {page + 1}/{totalPages} 页</span>
+            <input
+              value={jumpInput}
+              onChange={(e) => setJumpInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleJump()}
+              placeholder="跳至"
+              className="w-10 px-1 py-0.5 text-[10px] rounded bg-[var(--color-surface)] border border-[var(--color-border)] outline-none focus:border-[var(--color-accent)] text-center"
+            />
+            <button onClick={handleJump}
+              className="px-1.5 py-0.5 rounded border border-[var(--color-border)] hover:bg-[var(--color-surface)]">
+              跳转
+            </button>
+          </div>
           <button onClick={() => loadPage(page + 1)} disabled={page >= totalPages - 1}
             className="px-2 py-0.5 rounded border border-[var(--color-border)] disabled:opacity-30 hover:bg-[var(--color-surface)]">
             下一页

@@ -22,3 +22,9 @@ Thumbs.db
 # Env
 .env
 .env.*
+
+# Diagnostic scripts (may contain credentials)
+scripts/
+
+# Claude Code
+.claude/

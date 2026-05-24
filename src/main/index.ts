@@ -5,6 +5,7 @@ import { registerPaHandlers } from './ipc/pa-handlers';
 import { registerAgentHandlers } from './ipc/agent-handlers';
 import { registerBridgeHandlers } from './ipc/bridge-handlers';
 import { registerMailHandlers, initMailService } from './ipc/mail-handlers';
+import { registerSettingsHandlers } from './ipc/settings-handlers';
 
 let mainWindow: electron.BrowserWindow | null = null;
 
@@ -70,4 +71,7 @@ function registerIpcHandlers() {
 
   // Bridge handlers
   registerBridgeHandlers();
+
+  // Settings handlers
+  registerSettingsHandlers();
 }

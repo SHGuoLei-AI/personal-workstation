@@ -5,12 +5,15 @@ export function MailSyncIndicator() {
 
   if (!syncProgress) return null;
 
-  const phaseLabel = {
+  const phaseLabel: Record<string, string> = {
     'folder-list': '获取文件夹列表...',
     'headers': '获取邮件头...',
     'fetch-body': '拉取正文中...',
+    'body-done': '正文拉取完成',
+    'syncing': '同步中...',
     'complete': '同步完成',
-  }[syncProgress.phase] || syncProgress.phase;
+  };
+  const label = phaseLabel[syncProgress.phase] || syncProgress.phase;
 
   const progressText = syncProgress.phase === 'headers'
     ? `已获取 ${syncProgress.current} 封`
@@ -20,7 +23,7 @@ export function MailSyncIndicator() {
 
   return (
     <div className="shrink-0 px-4 py-1.5 bg-[var(--color-accent)] text-white text-xs flex items-center justify-between">
-      <span>{phaseLabel} {progressText}</span>
+      <span>{label} {progressText}</span>
       {showBar && (
         <div className="w-24 h-1 bg-white/30 rounded-full overflow-hidden">
           <div

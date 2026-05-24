@@ -56,6 +56,8 @@ const api = {
     electron.ipcRenderer.invoke(IPC.MAIL_ADD_ACCOUNT, config) as Promise<EmailAccount>,
   removeMailAccount: (accountId: string) =>
     electron.ipcRenderer.invoke(IPC.MAIL_REMOVE_ACCOUNT, accountId) as Promise<{ deleted: boolean }>,
+  updateMailAccount: (accountId: string, config: Partial<MailAccountConfig>) =>
+    electron.ipcRenderer.invoke(IPC.MAIL_UPDATE_ACCOUNT, accountId, config) as Promise<EmailAccount>,
   listMailAccounts: () =>
     electron.ipcRenderer.invoke(IPC.MAIL_LIST_ACCOUNTS) as Promise<EmailAccount[]>,
   listMailFolders: (accountId: string) =>
@@ -94,8 +96,8 @@ const api = {
     electron.ipcRenderer.invoke(IPC.MAIL_COLD_FILE_RESTORE, accountId, filePath) as Promise<ColdStoreFile>,
   coldFileStatsMail: (filePath: string) =>
     electron.ipcRenderer.invoke(IPC.MAIL_COLD_FILE_STATS, filePath) as Promise<ColdStoreFile>,
-  resetMailData: () =>
-    electron.ipcRenderer.invoke(IPC.MAIL_RESET_DATA) as Promise<{ reset: boolean }>,
+  resetMailData: (accountId: string) =>
+    electron.ipcRenderer.invoke(IPC.MAIL_RESET_DATA, accountId) as Promise<{ reset: boolean }>,
   onMailSyncProgress: (cb: (progress: MailSyncProgress) => void) => {
     const listener = (_e: electron.IpcRendererEvent, data: MailSyncProgress) => cb(data);
     electron.ipcRenderer.on(IPC.MAIL_SYNC_PROGRESS, listener);
@@ -137,6 +139,11 @@ const api = {
     electron.ipcRenderer.invoke(IPC.BRIDGE_CHECK) as Promise<{ tasks: unknown[] }>,
   bridgeReply: (taskId: string, result: string) =>
     electron.ipcRenderer.invoke(IPC.BRIDGE_REPLY, taskId, result),
+
+  // Settings
+  getSettings: () => electron.ipcRenderer.invoke(IPC.SETTINGS_GET) as Promise<{ paUrl: string }>,
+  updateSettings: (patch: { paUrl?: string }) =>
+    electron.ipcRenderer.invoke(IPC.SETTINGS_SET, patch) as Promise<{ paUrl: string }>,
 
   // Unified Search
   searchAll: (query: string) =>

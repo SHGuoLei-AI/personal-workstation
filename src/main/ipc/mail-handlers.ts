@@ -34,6 +34,10 @@ export function registerMailHandlers(): void {
     return { deleted: true };
   });
 
+  ipcMain.handle(IPC.MAIL_UPDATE_ACCOUNT, async (_e, accountId: string, config: Partial<MailAccountConfig>) => {
+    return service().updateAccount(accountId, config);
+  });
+
   ipcMain.handle(IPC.MAIL_LIST_ACCOUNTS, async () => {
     return service().listAccounts();
   });
@@ -140,8 +144,8 @@ export function registerMailHandlers(): void {
 
   // Reserved: MAIL_NEW_MAIL (future push for real-time new mail notifications)
 
-  ipcMain.handle(IPC.MAIL_RESET_DATA, async () => {
-    service().resetData();
+  ipcMain.handle(IPC.MAIL_RESET_DATA, async (_e, accountId: string) => {
+    service().resetData(accountId);
     return { reset: true };
   });
 }

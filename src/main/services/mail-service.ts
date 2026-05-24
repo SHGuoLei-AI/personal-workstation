@@ -5,6 +5,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { ImapFlow } from 'imapflow';
 import nodemailer from 'nodemailer';
+import iconv from 'iconv-lite';
 import { simpleParser } from 'mailparser';
 import type {
   EmailAccount,
@@ -154,6 +155,15 @@ export class MailService {
 
     this.coldDir = path.join(dataDir, 'cold-store');
     fs.mkdirSync(this.coldDir, { recursive: true });
+
+    this.logFile = path.join(dataDir, 'mail-sync.log');
+  }
+
+  private logFile: string;
+
+  private syncLog(msg: string): void {
+    const line = `[${new Date().toISOString()}] ${msg}\n`;
+    try { fs.appendFileSync(this.logFile, line); } catch { /* ignore */ }
   }
 
   private initDatabase(): void {
@@ -218,6 +228,41 @@ export class MailService {
     return { id, name: config.name, email: config.email, imapHost: config.imapHost, imapPort: config.imapPort, smtpHost: config.smtpHost, smtpPort: config.smtpPort, useTls: config.useTls };
   }
 
+  updateAccount(accountId: string, config: Partial<MailAccountConfig>): EmailAccount {
+    const existing = this.db.prepare('SELECT * FROM accounts WHERE id = ?').get(accountId) as Record<string, unknown> | undefined;
+    if (!existing) throw new Error(`账户 ${accountId} 不存在`);
+
+    const name = config.name !== undefined ? config.name : existing.name;
+    const email = config.email !== undefined ? config.email : existing.email;
+    const imapHost = config.imapHost !== undefined ? config.imapHost : existing.imap_host;
+    const imapPort = config.imapPort !== undefined ? config.imapPort : existing.imap_port;
+    const smtpHost = config.smtpHost !== undefined ? config.smtpHost : existing.smtp_host;
+    const smtpPort = config.smtpPort !== undefined ? config.smtpPort : existing.smtp_port;
+    const useTls = config.useTls !== undefined ? config.useTls : !!(existing.use_tls as number);
+    const authType = config.authType !== undefined ? config.authType : (existing.auth_type as string);
+
+    const params: Array<unknown> = [];
+    let setClauses: string[] = ['name = ?', 'email = ?', 'imap_host = ?', 'imap_port = ?', 'smtp_host = ?', 'smtp_port = ?', 'use_tls = ?', 'auth_type = ?'];
+    params.push(name, email, imapHost, imapPort, smtpHost, smtpPort, useTls ? 1 : 0, authType);
+
+    if (config.password !== undefined) {
+      setClauses.push('encrypted_password = ?');
+      params.push(safeStorage.encryptString(config.password).toString('base64'));
+    }
+    if (config.accessToken !== undefined) {
+      setClauses.push('encrypted_token = ?');
+      params.push(safeStorage.encryptString(config.accessToken).toString('base64'));
+    }
+
+    params.push(accountId);
+    this.db.prepare(`UPDATE accounts SET ${setClauses.join(', ')} WHERE id = ?`).run(...params);
+
+    // Release cached IMAP client so it reconnects with new settings
+    this.releaseImapClient(accountId);
+
+    return { id: accountId, name: name as string, email: email as string, imapHost: imapHost as string, imapPort: imapPort as number, smtpHost: smtpHost as string, smtpPort: smtpPort as number, useTls: useTls as boolean };
+  }
+
   removeAccount(accountId: string): void {
     // Delete cold files
     const files = this.db.prepare('SELECT path FROM cold_files WHERE account_id = ?').all(accountId) as { path: string }[];
@@ -236,6 +281,19 @@ export class MailService {
   // ── Folders ──
 
   saveFolders(accountId: string, folders: { name: string; path: string; delim: string; flags: string; subscribed: boolean }[]): void {
+    // Delete stale folders (and their messages) no longer on the server
+    const paths = folders.map((f) => f.path);
+    if (paths.length > 0) {
+      const placeholders = paths.map(() => '?').join(',');
+      const staleIds = this.db.prepare(
+        `SELECT id FROM folders WHERE account_id = ? AND path NOT IN (${placeholders})`,
+      ).all(accountId, ...paths) as { id: number }[];
+      for (const row of staleIds) {
+        this.db.prepare('DELETE FROM messages WHERE folder_id = ?').run(row.id);
+        this.db.prepare('DELETE FROM folders WHERE id = ?').run(row.id);
+      }
+    }
+
     const upsert = this.db.prepare(`
       INSERT INTO folders (account_id, name, path, delim, flags, subscribed)
       VALUES (?, ?, ?, ?, ?, ?)
@@ -324,7 +382,7 @@ export class MailService {
       if (!folder) return msg;
 
       const client = await this.getImapClient(accountId);
-      await client.mailboxOpen(folder.path);
+      await client.mailboxOpen(this.decodeImapPath(folder.path));
       const fetched = client.fetch({ uid: `${uid}` }, { source: true });
       for await (const m of fetched) {
         const parsed = await simpleParser(m.source as Buffer);
@@ -522,6 +580,23 @@ export class MailService {
 
   // ── IMAP helpers ──
 
+  /**
+   * Decode an IMAP path that may have mixed UTF-7 / decoded segments
+   * (e.g. namespace prefix "&f1F62ZAad+U-/" + decoded name "已发送").
+   * Splits by delimiter and decodes only segments that look like IMAP UTF-7.
+   */
+  private decodeImapPath(folderPath: string): string {
+    const delim = '/';
+    return folderPath.split(delim).map(part => {
+      if (/^&[^-]+-$/.test(part)) {
+        try {
+          return iconv.decode(Buffer.from(part), 'utf-7-imap').toString();
+        } catch { /* keep original */ }
+      }
+      return part;
+    }).join(delim);
+  }
+
   private getAccountConfig(accountId: string): MailAccountConfig | null {
     const row = this.db.prepare('SELECT * FROM accounts WHERE id = ?').get(accountId) as Record<string, unknown> | undefined;
     if (!row) return null;
@@ -546,7 +621,12 @@ export class MailService {
 
   async getImapClient(accountId: string): Promise<ImapFlow> {
     const cached = this.imapClients.get(accountId);
-    if (cached) return cached;
+    if (cached?.usable) return cached;
+    if (cached) {
+      // Stale connection — clean up before creating a new one
+      try { await cached.logout(); } catch { /* dead anyway */ }
+      this.imapClients.delete(accountId);
+    }
 
     const config = this.getAccountConfig(accountId);
     if (!config) throw new Error(`账户 ${accountId} 不存在`);
@@ -562,6 +642,9 @@ export class MailService {
     });
 
     await client.connect();
+    // Fix: IMAP servers may report namespace prefix in raw UTF-7 encoding
+    // (e.g. "&f1F62ZAad+U-/").  Decode it so normalizePath matches decoded paths.
+    this.fixNamespaceEncoding(client);
     this.imapClients.set(accountId, client);
     return client;
   }
@@ -574,6 +657,27 @@ export class MailService {
     }
   }
 
+  /**
+   * Ensure the IMAP client's cached namespace prefix is decoded so that
+   * normalizePath doesn't double-prepend when we pass a decoded path.
+   * Returns a restore function; call it after mailboxOpen.
+   */
+  private fixNamespaceEncoding(client: ImapFlow): () => void {
+    const ns = (client as any).namespace as { prefix?: string; delimiter?: string } | undefined;
+    this.syncLog(`IMAP namespace: ${JSON.stringify(ns)}, enabled: [${[...(client as any).enabled?.keys?.() || []].join(', ')}]`);
+    // Sina and similar servers report a non-empty namespace prefix (often the
+    // "other users" namespace) while the user's folders live at root level.
+    // imapflow's normalizePath prepends this prefix to every non-INBOX path,
+    // causing SELECT to fail. Clear it so paths stay at root.
+    if (ns?.prefix) {
+      const saved = { ...ns };
+      ns.prefix = '';
+      ns.delimiter = ns.delimiter || '/';
+      return () => { (client as any).namespace = saved; };
+    }
+    return () => {};
+  }
+
   // ── Sync ──
 
   async syncFolder(
@@ -584,39 +688,31 @@ export class MailService {
   ): Promise<number> {
     const client = await this.getImapClient(accountId);
     const { lastUid } = this.getSyncState(accountId, folderPath);
-    const mailbox = await client.mailboxOpen(folderPath);
-    const maxUid = mailbox.exists > 0 ? mailbox.uidNext - 1 : 0;
-    const startUid = lastUid + 1;
-
-    if (startUid > maxUid || mailbox.exists === 0) {
-      onProgress?.({ accountId, folderPath, phase: 'complete', current: 0, total: 0 });
-      return 0;
+    const openPath = this.decodeImapPath(folderPath);
+    this.syncLog(`syncFolder opening "${folderPath}" (usable=${client.usable})`);
+    let mailbox;
+    try {
+      mailbox = await client.mailboxOpen(openPath);
+    } catch (err: any) {
+      this.syncLog(`syncFolder mailboxOpen FAILED "${folderPath}" (decoded="${openPath}"): ${err?.message || String(err)} (code=${err?.code}, source=${err?.source})`);
+      throw err;
     }
+    this.syncLog(`syncFolder opened "${folderPath}" exists=${mailbox.exists} uidNext=${mailbox.uidNext}`);
+
+    // Some servers (e.g. Sina) report exists=0 for non-INBOX folders even when
+    // messages are present. Try fetching anyway — truly empty folders just return nothing.
+    const uidNext = mailbox.uidNext != null ? Number(mailbox.uidNext) : null;
 
     const insert = this.db.prepare(`INSERT OR REPLACE INTO messages (id, account_id, folder_id, uid, message_id, subject, from_name, from_addr, to_list, cc_list, date, size, flags, text_body, html_body, has_attachments, headers)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 
-    // ── Phase 1: fetch envelope metadata in UID batches ──
-    const BATCH = 50;
-    let synced = 0;
-    let currentUid = startUid;
+    type MsgRecord = { uid: number; flags: Set<string>; envelope: Record<string, unknown>; internalDate: string; size: number };
 
-    while (currentUid <= maxUid) {
-      const endUid = Math.min(currentUid + BATCH - 1, maxUid);
-      onProgress?.({ accountId, folderPath, phase: 'headers', current: synced, total: 0 });
-
-      const batch: Array<{ uid: number; flags: string[]; envelope: Record<string, unknown>; internalDate: string; size: number }> = [];
-      const fetched = client.fetch(
-        { uid: `${currentUid}:${endUid}` },
-        { uid: true, flags: true, envelope: true, internalDate: true, size: true },
-      );
-      for await (const msg of fetched) {
-        batch.push(msg as unknown as typeof batch[0]);
-      }
-
+    const processBatch = (batch: MsgRecord[]) => {
       const txn = this.db.transaction(() => {
         for (const msg of batch) {
-          const env = msg.envelope as Record<string, unknown>;
+          const env = msg.envelope as Record<string, unknown> | undefined;
+          if (!env) continue;
           const fromArr = (env.from as Array<{ name?: string; address?: string }>) || [];
           const toArr = (env.to as Array<{ name?: string; address?: string }>) || [];
           const ccArr = (env.cc as Array<{ name?: string; address?: string }>) || [];
@@ -629,20 +725,77 @@ export class MailService {
               toArr.map((t) => `${t.name || ''} <${t.address}>`).join(', '),
               ccArr.map((t) => `${t.name || ''} <${t.address}>`).join(', '),
               msg.internalDate ? new Date(msg.internalDate as unknown as string | Date).toISOString() : '', Number(msg.size) || 0,
-              [...(msg.flags as Set<string>)].join(' '),
+              [...msg.flags].join(' '),
               null, null, 0, '',
             );
-            synced++;
           } catch (rowErr) {
             console.error(`[syncFolder] failed to insert msg uid=${msg.uid}:`, rowErr);
           }
         }
       });
       txn();
+    };
 
-      this.saveSyncState(accountId, folderPath, endUid);
-      currentUid = endUid + 1;
-      await new Promise((r) => setImmediate(r));
+    let synced = 0;
+
+    if (lastUid === 0) {
+      // ── First sync: one-shot UID fetch (reliable across all IMAP servers) ──
+      const expectedTotal = Number(mailbox.exists) || 0;
+      this.syncLog(`first-fetch folder="${folderPath}" exists=${mailbox.exists} uidNext=${uidNext} lastUid=${lastUid}`);
+      onProgress?.({ accountId, folderPath, phase: 'headers', current: 0, total: expectedTotal });
+
+      const batch: MsgRecord[] = [];
+      try {
+        const fetched = client.fetch(
+          { uid: '1:*' },
+          { uid: true, flags: true, envelope: true, internalDate: true, size: true },
+          { uid: true },
+        );
+        for await (const msg of fetched) {
+          batch.push(msg as unknown as MsgRecord);
+          if (batch.length % 10 === 0) {
+            onProgress?.({ accountId, folderPath, phase: 'headers', current: batch.length, total: expectedTotal });
+          }
+        }
+      } catch (err) {
+        this.syncLog(`first-fetch FAILED folder="${folderPath}": ${(err as Error)?.message || String(err)}`);
+      }
+
+      if (batch.length > 0) {
+        processBatch(batch);
+        synced = batch.length;
+        const highestUid = Math.max(...batch.map((m) => m.uid));
+        this.saveSyncState(accountId, folderPath, highestUid);
+      }
+    } else {
+      // ── Incremental sync: always attempt, server returns empty set when range is void ──
+      const expectedTotalInc = Number(mailbox.exists) || 0;
+      this.syncLog(`incr-fetch folder="${folderPath}" exists=${mailbox.exists} uidNext=${uidNext} lastUid=${lastUid}`);
+      onProgress?.({ accountId, folderPath, phase: 'headers', current: 0, total: expectedTotalInc });
+
+      const batch: MsgRecord[] = [];
+      try {
+        const fetched = client.fetch(
+          { uid: `${lastUid + 1}:*` },
+          { uid: true, flags: true, envelope: true, internalDate: true, size: true },
+          { uid: true },
+        );
+        for await (const msg of fetched) {
+          batch.push(msg as unknown as MsgRecord);
+          if (batch.length % 10 === 0) {
+            onProgress?.({ accountId, folderPath, phase: 'headers', current: batch.length, total: expectedTotalInc });
+          }
+        }
+      } catch (err) {
+        this.syncLog(`incr-fetch FAILED folder="${folderPath}" uid>${lastUid}: ${(err as Error)?.message || String(err)}`);
+      }
+
+      if (batch.length > 0) {
+        processBatch(batch);
+        synced = batch.length;
+        const highestUid = Math.max(...batch.map((m) => m.uid));
+        this.saveSyncState(accountId, folderPath, highestUid);
+      }
     }
 
     onProgress?.({ accountId, folderPath, phase: 'complete', current: synced, total: synced });
@@ -662,36 +815,73 @@ export class MailService {
       return 0;
     }
 
-    const client = await this.getImapClient(accountId);
-    let done = 0;
-
+    // Group by folder to avoid re-opening the same mailbox thousands of times
+    const byFolder = new Map<string, Array<{ id: string; uid: number }>>();
     for (const row of needBody) {
-      onProgress?.({ accountId, folderPath: row.folder_path, phase: 'fetch-body', current: done + 1, total: needBody.length });
-
-      try {
-        await client.mailboxOpen(row.folder_path);
-        const fetched = client.fetch({ uid: `${row.uid}` }, { source: true });
-        for await (const m of fetched) {
-          const parsed = await simpleParser(m.source as Buffer);
-          this.db.prepare('UPDATE messages SET text_body = ?, html_body = ?, has_attachments = ?, headers = ? WHERE id = ?')
-            .run(parsed.text || '', parsed.html || '', (parsed.attachments?.length || 0) > 0 ? 1 : 0, JSON.stringify(parsed.headers || {}), row.id);
-          break;
-        }
-      } catch (e) {
-        console.error(`[fetchBodies] failed uid=${row.uid} folder=${row.folder_path}:`, e);
-      }
-
-      done++;
+      const list = byFolder.get(row.folder_path);
+      if (list) list.push({ id: row.id, uid: row.uid });
+      else byFolder.set(row.folder_path, [{ id: row.id, uid: row.uid }]);
     }
 
-    onProgress?.({ accountId, folderPath: '', phase: 'body-done', current: done, total: needBody.length });
+    let client = await this.getImapClient(accountId);
+    let done = 0;
+    const total = needBody.length;
+
+    this.syncLog(`fetchBodies: ${total} messages across ${byFolder.size} folders`);
+
+    for (const [folderPath, messages] of byFolder) {
+      try {
+        await client.mailboxOpen(this.decodeImapPath(folderPath));
+      } catch (e) {
+        this.syncLog(`fetchBodies: mailboxOpen failed for "${folderPath}": ${String(e)}`);
+        done += messages.length;
+        continue;
+      }
+
+      // Fetch one at a time — batch fetch locks the UI on slow connections
+      for (const row of messages) {
+        // If the connection died, get a fresh one and re-open this folder
+        if (!client.usable) {
+          client = await this.getImapClient(accountId);
+          try {
+            await client.mailboxOpen(this.decodeImapPath(folderPath));
+          } catch { continue; }
+        }
+        try {
+          const stream = client.fetch(
+            { uid: String(row.uid) },
+            { source: true },
+            { uid: true },
+          );
+          for await (const m of stream) {
+            try {
+              const parsed = await simpleParser((m as any).source as Buffer);
+              this.db.prepare('UPDATE messages SET text_body = ?, html_body = ?, has_attachments = ?, headers = ? WHERE id = ?')
+                .run(parsed.text || '', parsed.html || '', (parsed.attachments?.length || 0) > 0 ? 1 : 0, JSON.stringify(parsed.headers || {}), row.id);
+            } catch { /* skip corrupt message */ }
+          }
+        } catch { /* skip this message */ }
+        done++;
+        onProgress?.({ accountId, folderPath, phase: 'fetch-body', current: done, total });
+      }
+    }
+
+    onProgress?.({ accountId, folderPath: '', phase: 'body-done', current: done, total });
+    this.syncLog(`fetchBodies done: ${done} bodies fetched`);
     return done;
   }
 
   async syncAccount(accountId: string, onProgress?: (p: MailSyncProgress) => void): Promise<{ synced: number; error?: string }> {
     try {
       const client = await this.getImapClient(accountId);
-      const mailboxes = await client.list();
+      const allMailboxes = await client.list();
+      this.syncLog(`client.list() returned ${allMailboxes.length} mailboxes: [${allMailboxes.map(mb => mb.path).join(', ')}]`);
+
+      // Use paths exactly as returned by the server — imapflow's encodePath
+      // handles UTF-7 re-encoding for mailboxOpen.  Stripping "prefixes" was
+      // removing real IMAP hierarchy (e.g.  &f1F62ZAad+U-/已发送 on Sina).
+      const mailboxes = allMailboxes;
+
       // Sort: INBOX → Sent → Drafts → Archive → Junk → Trash → others
       const folderPriority = (mb: typeof mailboxes[0]): number => {
         if (mb.path.toUpperCase() === 'INBOX') return 0;
@@ -725,9 +915,15 @@ export class MailService {
       onProgress?.({ accountId, folderPath: '', phase: 'folder-list', current: 0, total: folders.length });
 
       let totalSynced = 0;
+      this.syncLog(`folders to sync (${dbFolders.length}): [${dbFolders.map(f => f.path).join(', ')}]`);
       for (const f of dbFolders) {
-        const n = await this.syncFolder(accountId, f.path, f.id, onProgress);
-        totalSynced += n;
+        try {
+          const n = await this.syncFolder(accountId, f.path, f.id, onProgress);
+          totalSynced += n;
+          this.syncLog(`folder "${f.path}" synced=${n}`);
+        } catch (err: any) {
+          this.syncLog(`folder "${f.path}" FAILED: ${err?.message || String(err)}`);
+        }
       }
 
       onProgress?.({ accountId, folderPath: '', phase: 'complete', current: totalSynced, total: totalSynced });
@@ -756,7 +952,7 @@ export class MailService {
   ): Promise<{ ingested: number; error?: string }> {
     try {
       const client = await this.getImapClient(accountId);
-      const mailbox = await client.mailboxOpen(folderPath);
+      const mailbox = await client.mailboxOpen(this.decodeImapPath(folderPath));
       const total = mailbox.exists;
       if (total === 0) {
         onProgress?.({ accountId, folderPath, phase: 'complete', current: 0, total: 0 });
@@ -807,7 +1003,7 @@ export class MailService {
               parsed.subject || '', parsed.from?.text || '', parsed.from?.value?.[0]?.address || '',
               parsed.to?.text || '', parsed.cc?.text || '',
               dateStr, msg.size || 0,
-              [...(msg.flags as Set<string>)].join(' '),
+              [...msg.flags].join(' '),
               parsed.text || '', parsed.html || '',
               (parsed.attachments?.length || 0) > 0 ? 1 : 0,
               JSON.stringify(parsed.headers || {}),
@@ -926,11 +1122,11 @@ export class MailService {
 
   // ── Cleanup ──
 
-  resetData(): void {
-    this.db.exec('DELETE FROM messages');
-    this.db.exec('DELETE FROM folders');
-    this.db.exec('DELETE FROM account_sync_state');
-    this.db.exec('DELETE FROM cold_files');
+  resetData(accountId: string): void {
+    this.db.prepare('DELETE FROM messages WHERE account_id = ?').run(accountId);
+    this.db.prepare('DELETE FROM folders WHERE account_id = ?').run(accountId);
+    this.db.prepare('DELETE FROM account_sync_state WHERE account_id = ?').run(accountId);
+    this.db.prepare('DELETE FROM cold_files WHERE account_id = ?').run(accountId);
   }
 
   close(): void {

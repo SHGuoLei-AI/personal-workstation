@@ -1,3 +1,4 @@
+import { useRef, useEffect } from 'react';
 import { useAppStore } from '../../stores/app-store';
 import { useMailStore } from '../../stores/mail-store';
 import { usePaStore } from '../../stores/pa-store';
@@ -21,6 +22,7 @@ function ServiceDot({ label, status }: { label: string; status: string }) {
 export function StatusBar() {
   const serviceStatus = useAppStore((s) => s.serviceStatus);
   const syncProgress = useMailStore((s) => s.syncProgress);
+  const accounts = useMailStore((s) => s.accounts);
   const mailSyncing = useMailStore((s) => s.syncing.size > 0);
   const paLoading = usePaStore((s) => s.loading);
 
@@ -28,8 +30,14 @@ export function StatusBar() {
   const mailBusy = hasMailProgress || mailSyncing;
   const showProgress = mailBusy || paLoading;
 
-  // Override email dot to pulse when actively communicating
-  const emailStatus = mailBusy ? 'starting' : serviceStatus.email;
+  // Alternate yellow/green on each server round-trip while busy
+  const tickRef = useRef(0);
+  useEffect(() => { if (mailBusy) tickRef.current++; }, [syncProgress, mailSyncing]);
+  const emailStatus = mailBusy ? (tickRef.current % 2 === 0 ? 'running' : 'starting') : serviceStatus.email;
+
+  const accountName = syncProgress
+    ? (accounts.find((a) => a.id === syncProgress.accountId)?.name || '')
+    : '';
 
   let progressText = '';
   let progressCurrent = 0;
@@ -38,15 +46,19 @@ export function StatusBar() {
 
   if (hasMailProgress) {
     const p = syncProgress!;
+    const prefix = accountName ? `${accountName}: ` : '';
     if (p.phase === 'headers') {
-      progressText = `已获取 ${p.current} 封`;
+      progressText = `${prefix}获取邮件头 ${p.current}/${p.total}`;
+      progressCurrent = p.current;
+      progressTotal = p.total;
+      showBar = p.total > 0;
     } else if (p.phase === 'fetch-body') {
-      progressText = `拉取正文中... ${p.current}/${p.total}`;
+      progressText = `${prefix}拉取正文中... ${p.current}/${p.total}`;
       progressCurrent = p.current;
       progressTotal = p.total;
       showBar = true;
     } else if (p.phase === 'folder-list') {
-      progressText = '获取文件夹列表...';
+      progressText = `${prefix}获取文件夹列表...`;
     }
   } else if (mailSyncing) {
     progressText = '邮件同步中...';
@@ -77,6 +89,7 @@ export function StatusBar() {
           )}
         </div>
       )}
+
     </div>
   );
 }

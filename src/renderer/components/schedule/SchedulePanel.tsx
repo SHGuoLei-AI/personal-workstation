@@ -5,14 +5,31 @@ import type { ScheduleEvent } from '../../../shared/types';
 
 const emptyForm = { title: '', start_datetime: '', end_datetime: '', all_day: false, location: '', description: '', color: '#6366f1' };
 
+function isExpired(e: ScheduleEvent): boolean {
+  const today = new Date().toISOString().split('T')[0];
+  const endDate = (e.end_datetime || e.start_datetime || e.event_date || '').slice(0, 10);
+  return endDate < today;
+}
+
 export function SchedulePanel() {
   const { schedule, loading, error, fetchSchedule, createSchedule, updateSchedule, deleteSchedule } = usePaStore();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [hideDone, setHideDone] = useState(false);
 
   useEffect(() => { fetchSchedule(); }, []);
+
+  useEffect(() => {
+    window.electronAPI.getSettings().then((s) => {
+      setHideDone(s.hideDoneSchedule ?? false);
+    }).catch(() => {});
+  }, []);
+
+  const visible = hideDone
+    ? schedule.filter((e) => !e.completed && !isExpired(e))
+    : schedule;
 
   const selected = schedule.find((e) => e.id === selectedId) ?? null;
 
@@ -59,24 +76,35 @@ export function SchedulePanel() {
   return (
     <div className="flex h-full">
       <div className="w-80 shrink-0 border-r border-[var(--color-border)] flex flex-col">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-border)]">
-          <h2 className="text-sm font-semibold">日程</h2>
-          <button
-            onClick={() => { setCreating(true); setEditingId(null); setSelectedId(null); setForm(emptyForm); }}
-            className="flex items-center gap-1 px-2 py-1 text-xs rounded bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)]"
-          >
-            <Plus size={14} /> 新建
-          </button>
+        <div className="px-4 py-3 border-b border-[var(--color-border)] space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">日程</h2>
+            <button
+              onClick={() => { setCreating(true); setEditingId(null); setSelectedId(null); setForm(emptyForm); }}
+              className="flex items-center gap-1 px-2 py-1 text-xs rounded bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)]"
+            >
+              <Plus size={14} /> 新建
+            </button>
+          </div>
+          <label className="flex items-center gap-1.5 text-[11px] text-[var(--color-text-muted)] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={hideDone}
+              onChange={(e) => { setHideDone(e.target.checked); window.electronAPI.updateSettings({ hideDoneSchedule: e.target.checked }).catch(() => {}); }}
+              className="accent-[var(--color-accent)]"
+            />
+            隐藏已完成/过期
+          </label>
         </div>
 
         <div className="flex-1 overflow-auto">
           {loading ? (
             <div className="p-4 text-xs text-[var(--color-text-muted)]">加载中...</div>
-          ) : schedule.length === 0 ? (
-            <div className="p-4 text-xs text-[var(--color-text-muted)]">暂无日程</div>
+          ) : visible.length === 0 ? (
+            <div className="p-4 text-xs text-[var(--color-text-muted)]">{schedule.length === 0 ? '暂无日程' : '没有待完成的日程'}</div>
           ) : (
             <div className="divide-y divide-[var(--color-border)]">
-              {schedule.map((e) => (
+              {visible.map((e) => (
                 <button
                   key={e.id}
                   onClick={() => { setSelectedId(e.id); setEditingId(null); setCreating(false); }}
