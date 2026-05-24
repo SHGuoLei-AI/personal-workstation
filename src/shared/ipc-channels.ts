@@ -2,6 +2,7 @@ export const IPC = {
   // App
   APP_PING: 'app:ping',
   APP_SERVICE_STATUS: 'app:service-status',
+  APP_CHECK_SERVICE_HEALTH: 'app:check-service-health',
 
   // Mail
   MAIL_ADD_ACCOUNT: 'mail:add-account',
@@ -63,6 +64,12 @@ export const IPC = {
   // Settings
   SETTINGS_GET: 'settings:get',
   SETTINGS_SET: 'settings:set',
+
+  // Calendar (CalDAV)
+  CALENDAR_GET_EVENTS: 'calendar:get-events',
+  CALENDAR_CREATE_EVENT: 'calendar:create-event',
+  CALENDAR_UPDATE_EVENT: 'calendar:update-event',
+  CALENDAR_DELETE_EVENT: 'calendar:delete-event',
 
   // Unified
   SEARCH_ALL: 'search:all',

@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   auth_type TEXT NOT NULL DEFAULT 'password',
   encrypted_password TEXT,
   encrypted_token TEXT,
+  refresh_interval INTEGER NOT NULL DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 
@@ -114,6 +115,17 @@ CREATE INDEX IF NOT EXISTS idx_messages_subject ON messages(subject);
 CREATE INDEX IF NOT EXISTS idx_folders_account ON folders(account_id);
 CREATE INDEX IF NOT EXISTS idx_cold_files_account ON cold_files(account_id);
 CREATE INDEX IF NOT EXISTS idx_sync_state_account ON account_sync_state(account_id);
+
+CREATE TABLE IF NOT EXISTS attachments (
+  id TEXT PRIMARY KEY,
+  message_id TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  content_type TEXT DEFAULT '',
+  size INTEGER DEFAULT 0,
+  file_path TEXT NOT NULL,
+  FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments(message_id);
 `;
 
 const COLD_TABLE = `
@@ -136,6 +148,17 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS idx_cold_date ON messages(date);
 CREATE INDEX IF NOT EXISTS idx_cold_subject ON messages(subject);
+
+CREATE TABLE IF NOT EXISTS attachments (
+  id TEXT PRIMARY KEY,
+  message_id TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  content_type TEXT DEFAULT '',
+  size INTEGER DEFAULT 0,
+  file_path TEXT NOT NULL,
+  FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_cold_attachments_message ON attachments(message_id);
 `;
 
 let instance: MailService | null = null;
@@ -143,6 +166,7 @@ let instance: MailService | null = null;
 export class MailService {
   private db: Database.Database;
   private coldDir: string;
+  private attachmentsDir: string;
   private imapClients: Map<string, ImapFlow> = new Map();
 
   constructor(dbPath?: string) {
@@ -155,6 +179,9 @@ export class MailService {
 
     this.coldDir = path.join(dataDir, 'cold-store');
     fs.mkdirSync(this.coldDir, { recursive: true });
+
+    this.attachmentsDir = path.join(dataDir, 'attachments');
+    fs.mkdirSync(this.attachmentsDir, { recursive: true });
 
     this.logFile = path.join(dataDir, 'mail-sync.log');
   }
@@ -169,6 +196,48 @@ export class MailService {
   private initDatabase(): void {
     this.db.exec(HOT_TABLES);
     this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_folders_account_path ON folders(account_id, path)');
+    // Migration: add refresh_interval column if missing
+    try { this.db.exec('ALTER TABLE accounts ADD COLUMN refresh_interval INTEGER NOT NULL DEFAULT 0'); } catch { /* already exists */ }
+    // Migration: create attachments table if missing (for DBs created before this feature)
+    try {
+      this.db.exec(`CREATE TABLE IF NOT EXISTS attachments (
+        id TEXT PRIMARY KEY,
+        message_id TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        content_type TEXT DEFAULT '',
+        size INTEGER DEFAULT 0,
+        file_path TEXT NOT NULL
+      )`);
+      this.db.exec('CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments(message_id)');
+    } catch { /* already exists */ }
+  }
+
+  private saveAttachments(
+    attachments: { filename?: string; contentType: string; content: Buffer; size: number }[],
+    messageId: string,
+    accountId: string,
+    storeRoot: string,
+    db: Database.Database,
+  ): { filename: string; contentType: string; size: number }[] {
+    const metas: { filename: string; contentType: string; size: number }[] = [];
+    for (const att of attachments) {
+      const name = att.filename || `attachment_${Date.now()}`;
+      const safeName = name.replace(/[/\\:*?"<>|]/g, '_');
+      const dir = path.join(storeRoot, accountId, messageId);
+      fs.mkdirSync(dir, { recursive: true });
+      const filePath = path.join(dir, safeName);
+      fs.writeFileSync(filePath, att.content);
+      const relativePath = path.relative(storeRoot, filePath);
+      db.prepare('INSERT OR REPLACE INTO attachments (id, message_id, filename, content_type, size, file_path) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(crypto.randomUUID(), messageId, safeName, att.contentType, att.size, relativePath);
+      metas.push({ filename: safeName, contentType: att.contentType, size: att.size });
+    }
+    return metas;
+  }
+
+  private getAttachments(messageId: string, db: Database.Database): { filename: string; contentType: string; size: number }[] {
+    const rows = db.prepare('SELECT filename, content_type as contentType, size FROM attachments WHERE message_id = ?').all(messageId) as { filename: string; contentType: string; size: number }[];
+    return rows;
   }
 
   // ── Cold file helpers ──
@@ -219,13 +288,14 @@ export class MailService {
       ? safeStorage.encryptString(config.accessToken).toString('base64')
       : null;
 
-    this.db.prepare(`INSERT INTO accounts (id, name, email, imap_host, imap_port, smtp_host, smtp_port, use_tls, auth_type, encrypted_password, encrypted_token)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    this.db.prepare(`INSERT INTO accounts (id, name, email, imap_host, imap_port, smtp_host, smtp_port, use_tls, auth_type, encrypted_password, encrypted_token, refresh_interval)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       id, config.name, config.email, config.imapHost, config.imapPort,
       config.smtpHost, config.smtpPort, config.useTls ? 1 : 0,
       config.authType, encryptedPassword, encryptedToken,
+      config.refreshInterval ?? 0,
     );
-    return { id, name: config.name, email: config.email, imapHost: config.imapHost, imapPort: config.imapPort, smtpHost: config.smtpHost, smtpPort: config.smtpPort, useTls: config.useTls };
+    return { id, name: config.name, email: config.email, imapHost: config.imapHost, imapPort: config.imapPort, smtpHost: config.smtpHost, smtpPort: config.smtpPort, useTls: config.useTls, refreshInterval: config.refreshInterval ?? 0 };
   }
 
   updateAccount(accountId: string, config: Partial<MailAccountConfig>): EmailAccount {
@@ -253,6 +323,10 @@ export class MailService {
       setClauses.push('encrypted_token = ?');
       params.push(safeStorage.encryptString(config.accessToken).toString('base64'));
     }
+    if (config.refreshInterval !== undefined) {
+      setClauses.push('refresh_interval = ?');
+      params.push(config.refreshInterval);
+    }
 
     params.push(accountId);
     this.db.prepare(`UPDATE accounts SET ${setClauses.join(', ')} WHERE id = ?`).run(...params);
@@ -260,22 +334,31 @@ export class MailService {
     // Release cached IMAP client so it reconnects with new settings
     this.releaseImapClient(accountId);
 
-    return { id: accountId, name: name as string, email: email as string, imapHost: imapHost as string, imapPort: imapPort as number, smtpHost: smtpHost as string, smtpPort: smtpPort as number, useTls: useTls as boolean };
+    return { id: accountId, name: name as string, email: email as string, imapHost: imapHost as string, imapPort: imapPort as number, smtpHost: smtpHost as string, smtpPort: smtpPort as number, useTls: useTls as boolean, refreshInterval: (config.refreshInterval ?? existing.refresh_interval ?? 0) as number };
   }
 
   removeAccount(accountId: string): void {
-    // Delete cold files
+    // Delete cold files and cold attachments
     const files = this.db.prepare('SELECT path FROM cold_files WHERE account_id = ?').all(accountId) as { path: string }[];
     for (const f of files) {
+      // Delete cold attachment directory for this file
+      const dbBaseName = path.basename(f.path).replace('.db', '');
+      const coldAttDir = path.join(this.coldDir, accountId, 'attachments', dbBaseName);
+      try { fs.rmSync(coldAttDir, { recursive: true }); } catch { /* ignore */ }
       try { fs.unlinkSync(f.path); } catch { /* ignore */ }
     }
-    const accountDir = path.join(this.coldDir, accountId);
-    try { fs.rmdirSync(accountDir, { recursive: true }); } catch { /* ignore */ }
+    const coldAccountDir = path.join(this.coldDir, accountId);
+    try { fs.rmSync(coldAccountDir, { recursive: true }); } catch { /* ignore */ }
+
+    // Delete hot attachments
+    const hotAttDir = path.join(this.attachmentsDir, accountId);
+    try { fs.rmSync(hotAttDir, { recursive: true }); } catch { /* ignore */ }
+
     this.db.prepare('DELETE FROM accounts WHERE id = ?').run(accountId);
   }
 
   listAccounts(): EmailAccount[] {
-    return this.db.prepare('SELECT id, name, email, imap_host as imapHost, imap_port as imapPort, smtp_host as smtpHost, smtp_port as smtpPort, use_tls as useTls FROM accounts').all() as EmailAccount[];
+    return this.db.prepare('SELECT id, name, email, imap_host as imapHost, imap_port as imapPort, smtp_host as smtpHost, smtp_port as smtpPort, use_tls as useTls, refresh_interval as refreshInterval FROM accounts').all() as EmailAccount[];
   }
 
   // ── Folders ──
@@ -365,7 +448,12 @@ export class MailService {
   async getMessage(messageId: string): Promise<EmailMessage | null> {
     const msg = (this.db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId) as EmailMessage) || null;
     if (!msg) return null;
-    if (msg.text_body || msg.html_body) return msg;
+    if (msg.text_body || msg.html_body) {
+      if (msg.has_attachments) {
+        msg.attachments = this.getAttachments(messageId, this.db);
+      }
+      return msg;
+    }
 
     // Parse messageId: accountId:folderId:uid
     const lastColon = messageId.lastIndexOf(':');
@@ -386,11 +474,20 @@ export class MailService {
       const fetched = client.fetch({ uid: `${uid}` }, { source: true });
       for await (const m of fetched) {
         const parsed = await simpleParser(m.source as Buffer);
+        const hasAttachments = (parsed.attachments?.length || 0) > 0;
         this.db.prepare('UPDATE messages SET text_body = ?, html_body = ?, has_attachments = ?, headers = ? WHERE id = ?')
-          .run(parsed.text || '', parsed.html || '', (parsed.attachments?.length || 0) > 0 ? 1 : 0, JSON.stringify(parsed.headers || {}), messageId);
+          .run(parsed.text || '', parsed.html || '', hasAttachments ? 1 : 0, JSON.stringify(parsed.headers || {}), messageId);
         msg.text_body = parsed.text || '';
         msg.html_body = parsed.html || '';
-        msg.has_attachments = (parsed.attachments?.length || 0) > 0;
+        msg.has_attachments = hasAttachments;
+        if (hasAttachments) {
+          msg.attachments = this.saveAttachments(
+            parsed.attachments.map((a: any) => ({ filename: a.filename, contentType: a.contentType || 'application/octet-stream', content: a.content, size: a.size || a.content?.length || 0 })),
+            messageId, accountId, this.attachmentsDir, this.db,
+          );
+        } else {
+          msg.attachments = [];
+        }
         break;
       }
     } catch (e) {
@@ -856,8 +953,15 @@ export class MailService {
           for await (const m of stream) {
             try {
               const parsed = await simpleParser((m as any).source as Buffer);
+              const hasAttachments = (parsed.attachments?.length || 0) > 0;
               this.db.prepare('UPDATE messages SET text_body = ?, html_body = ?, has_attachments = ?, headers = ? WHERE id = ?')
-                .run(parsed.text || '', parsed.html || '', (parsed.attachments?.length || 0) > 0 ? 1 : 0, JSON.stringify(parsed.headers || {}), row.id);
+                .run(parsed.text || '', parsed.html || '', hasAttachments ? 1 : 0, JSON.stringify(parsed.headers || {}), row.id);
+              if (hasAttachments) {
+                this.saveAttachments(
+                  parsed.attachments.map((a: any) => ({ filename: a.filename, contentType: a.contentType || 'application/octet-stream', content: a.content, size: a.size || a.content?.length || 0 })),
+                  row.id, accountId, this.attachmentsDir, this.db,
+                );
+              }
             } catch { /* skip corrupt message */ }
           }
         } catch { /* skip this message */ }
@@ -998,6 +1102,7 @@ export class MailService {
 
             const messageId = parsed.messageId || `${accountId}:${folderPath}:${msg.uid}`;
             const coldId = crypto.randomUUID();
+            const hasAttachments = (parsed.attachments?.length || 0) > 0;
             const result = insertCold.run(
               coldId, messageId,
               parsed.subject || '', parsed.from?.text || '', parsed.from?.value?.[0]?.address || '',
@@ -1005,9 +1110,19 @@ export class MailService {
               dateStr, msg.size || 0,
               [...msg.flags].join(' '),
               parsed.text || '', parsed.html || '',
-              (parsed.attachments?.length || 0) > 0 ? 1 : 0,
+              hasAttachments ? 1 : 0,
               JSON.stringify(parsed.headers || {}),
             );
+
+            if (hasAttachments && result.changes > 0) {
+              // Copy attachments to cold store: cold-store/{accountId}/attachments/{dbBaseName}/{msg_id}/
+              const dbBaseName = path.basename(filePath).replace('.db', '');
+              const coldAttRoot = path.join(this.coldDir, accountId, 'attachments', dbBaseName);
+              this.saveAttachments(
+                parsed.attachments.map((a: any) => ({ filename: a.filename, contentType: a.contentType || 'application/octet-stream', content: a.content, size: a.size || a.content?.length || 0 })),
+                coldId, '', coldAttRoot, coldDb,
+              );
+            }
 
             if (result.changes > 0) {
               ingested++;
@@ -1093,6 +1208,14 @@ export class MailService {
   }
 
   deleteMessages(accountId: string, messageIds: string[]): { deleted: number } {
+    // Delete attachment files before removing DB rows
+    for (const id of messageIds) {
+      // Hot attachments
+      const hotDir = path.join(this.attachmentsDir, accountId, id);
+      try { fs.rmSync(hotDir, { recursive: true }); } catch { /* ignore */ }
+      // Cold attachments are in cold-store, cleaned when cold files are removed
+    }
+    // DB foreign key cascade will delete attachment rows
     const del = this.db.prepare('DELETE FROM messages WHERE id = ? AND account_id = ?');
     const txn = this.db.transaction(() => {
       for (const id of messageIds) {
@@ -1127,6 +1250,11 @@ export class MailService {
     this.db.prepare('DELETE FROM folders WHERE account_id = ?').run(accountId);
     this.db.prepare('DELETE FROM account_sync_state WHERE account_id = ?').run(accountId);
     this.db.prepare('DELETE FROM cold_files WHERE account_id = ?').run(accountId);
+    // Clean up attachment files
+    const hotAttDir = path.join(this.attachmentsDir, accountId);
+    try { fs.rmSync(hotAttDir, { recursive: true }); } catch { /* ignore */ }
+    const coldAccountDir = path.join(this.coldDir, accountId);
+    try { fs.rmSync(coldAccountDir, { recursive: true }); } catch { /* ignore */ }
   }
 
   close(): void {

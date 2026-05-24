@@ -15,7 +15,7 @@ interface AppState {
 export const useAppStore = create<AppState>((set) => ({
   activeTab: 'schedule',
   isAgentOpen: false,
-  serviceStatus: { email: 'stopped', wendy: 'stopped', pa: 'stopped' },
+  serviceStatus: { email: 'stopped', wendy: 'stopped', pa: 'stopped', calendar: 'stopped' },
 
   setActiveTab: (tab) => set({ activeTab: tab }),
 
@@ -23,7 +23,7 @@ export const useAppStore = create<AppState>((set) => ({
 
   refreshServiceStatus: async () => {
     try {
-      const status = await window.electronAPI.getServiceStatus();
+      const status = await window.electronAPI.checkServiceHealth();
       set({ serviceStatus: status });
     } catch {
       // keep current status on error

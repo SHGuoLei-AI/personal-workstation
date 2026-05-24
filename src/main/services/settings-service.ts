@@ -5,11 +5,21 @@ import path from 'path';
 export interface AppSettings {
   paUrl: string; // '' means localhost:8090
   hideDoneSchedule: boolean;
+  caldavUrl: string;
+  caldavUser: string;
+  caldavPass: string;
+  paRefreshInterval: number; // seconds, 0 = disabled
+  calendarRefreshInterval: number; // seconds, 0 = disabled
 }
 
 const defaults: AppSettings = {
   paUrl: '',
   hideDoneSchedule: false,
+  caldavUrl: 'https://caldav.helix-peak.com',
+  caldavUser: 'lguo',
+  caldavPass: 'caldav123',
+  paRefreshInterval: 0,
+  calendarRefreshInterval: 0,
 };
 
 let settings: AppSettings | null = null;

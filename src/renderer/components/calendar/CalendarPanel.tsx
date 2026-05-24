@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { usePaStore } from '../../stores/pa-store';
+import { useCalendarStore } from '../../stores/calendar-store';
 
 type ViewMode = 'month' | 'week' | 'day';
 
@@ -43,7 +43,7 @@ function getWeekDays(date: Date) {
 function fmtDate(d: Date) { return d.toISOString().slice(0, 10); }
 
 export function CalendarPanel() {
-  const { schedule, fetchSchedule } = usePaStore();
+  const { events: schedule, fetchEvents: fetchSchedule } = useCalendarStore();
   const [view, setView] = useState<ViewMode>('month');
   const [cursor, setCursor] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<string | null>(null);

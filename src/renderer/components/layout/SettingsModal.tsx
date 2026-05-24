@@ -8,6 +8,11 @@ interface Props {
 export function SettingsModal({ onClose }: Props) {
   const [paUrl, setPaUrl] = useState('');
   const [mode, setMode] = useState<'local' | 'remote'>('local');
+  const [caldavUrl, setCaldavUrl] = useState('');
+  const [caldavUser, setCaldavUser] = useState('');
+  const [caldavPass, setCaldavPass] = useState('');
+  const [paRefresh, setPaRefresh] = useState(0);
+  const [calRefresh, setCalRefresh] = useState(0);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -16,19 +21,31 @@ export function SettingsModal({ onClose }: Props) {
         setMode('remote');
         setPaUrl(s.paUrl);
       }
+      if (s.caldavUrl) setCaldavUrl(s.caldavUrl);
+      if (s.caldavUser) setCaldavUser(s.caldavUser);
+      if (s.caldavPass) setCaldavPass(s.caldavPass);
+      if (s.paRefreshInterval) setPaRefresh(s.paRefreshInterval);
+      if (s.calendarRefreshInterval) setCalRefresh(s.calendarRefreshInterval);
     }).catch(() => {});
   }, []);
 
   const handleSave = async () => {
     const url = mode === 'local' ? '' : paUrl;
-    await window.electronAPI.updateSettings({ paUrl: url });
+    await window.electronAPI.updateSettings({
+      paUrl: url,
+      caldavUrl: caldavUrl.trim(),
+      caldavUser: caldavUser.trim(),
+      caldavPass: caldavPass,
+      paRefreshInterval: paRefresh,
+      calendarRefreshInterval: calRefresh,
+    });
     setSaved(true);
     setTimeout(() => onClose(), 600);
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="bg-[var(--color-panel)] rounded-lg shadow-xl w-80 border border-[var(--color-border)]">
+      <div className="bg-[var(--color-panel)] rounded-lg shadow-xl w-96 border border-[var(--color-border)] max-h-[85vh] overflow-y-auto">
         <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--color-border)]">
           <span className="text-sm font-semibold text-[var(--color-text-primary)]">设置</span>
           <button onClick={onClose} className="p-0.5 rounded hover:bg-[var(--color-surface)] text-[var(--color-text-muted)]">
@@ -37,6 +54,7 @@ export function SettingsModal({ onClose }: Props) {
         </div>
 
         <div className="px-4 py-3 space-y-3">
+          {/* PA Server */}
           <div>
             <span className="text-xs font-medium text-[var(--color-text-secondary)]">PA 服务器</span>
             <div className="mt-2 flex gap-3">
@@ -81,6 +99,71 @@ export function SettingsModal({ onClose }: Props) {
               使用本地 PA 服务 (localhost:8090)
             </p>
           )}
+
+          {/* Auto-refresh */}
+          <div className="border-t border-[var(--color-border)] pt-3">
+            <span className="text-xs font-medium text-[var(--color-text-secondary)]">自动刷新</span>
+            <div className="mt-2 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-[var(--color-text-muted)]">PA 数据刷新间隔</span>
+                <select
+                  value={paRefresh}
+                  onChange={(e) => setPaRefresh(Number(e.target.value))}
+                  className="px-2 py-1 text-xs bg-[var(--color-surface)] border border-[var(--color-border)] rounded text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)]"
+                >
+                  <option value={0}>关闭</option>
+                  <option value={60}>1 分钟</option>
+                  <option value={300}>5 分钟</option>
+                  <option value={600}>10 分钟</option>
+                  <option value={1800}>30 分钟</option>
+                  <option value={3600}>1 小时</option>
+                </select>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-[var(--color-text-muted)]">日历数据刷新间隔</span>
+                <select
+                  value={calRefresh}
+                  onChange={(e) => setCalRefresh(Number(e.target.value))}
+                  className="px-2 py-1 text-xs bg-[var(--color-surface)] border border-[var(--color-border)] rounded text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)]"
+                >
+                  <option value={0}>关闭</option>
+                  <option value={60}>1 分钟</option>
+                  <option value={300}>5 分钟</option>
+                  <option value={600}>10 分钟</option>
+                  <option value={1800}>30 分钟</option>
+                  <option value={3600}>1 小时</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* CalDAV */}
+          <div className="border-t border-[var(--color-border)] pt-3">
+            <span className="text-xs font-medium text-[var(--color-text-secondary)]">日历服务器 (CalDAV)</span>
+            <div className="mt-2 space-y-2">
+              <input
+                type="text"
+                value={caldavUrl}
+                onChange={(e) => setCaldavUrl(e.target.value)}
+                placeholder="服务器地址"
+                className="w-full px-2 py-1.5 text-xs bg-[var(--color-surface)] border border-[var(--color-border)] rounded text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[var(--color-accent)]"
+              />
+              <input
+                type="text"
+                value={caldavUser}
+                onChange={(e) => setCaldavUser(e.target.value)}
+                placeholder="用户名"
+                className="w-full px-2 py-1.5 text-xs bg-[var(--color-surface)] border border-[var(--color-border)] rounded text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[var(--color-accent)]"
+              />
+              <input
+                type="password"
+                value={caldavPass}
+                onChange={(e) => setCaldavPass(e.target.value)}
+                placeholder="密码"
+                className="w-full px-2 py-1.5 text-xs bg-[var(--color-surface)] border border-[var(--color-border)] rounded text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[var(--color-accent)]"
+              />
+            </div>
+          </div>
 
           <button
             onClick={handleSave}

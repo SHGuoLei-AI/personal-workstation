@@ -17,6 +17,7 @@ export function MailAccountManager({ onClose }: { onClose: () => void }) {
       imapPort: Number(form.imapPort) || 993,
       smtpHost: form.smtpHost,
       smtpPort: Number(form.smtpPort) || 587,
+      refreshInterval: Number(form.refreshInterval) || 0,
       ...(form.password ? { password: form.password } : {}),
     });
     setEditingId(null);
@@ -177,6 +178,7 @@ function AccountEditForm({ account, onSave, onCancel }: {
     smtpHost: account.smtpHost,
     smtpPort: String(account.smtpPort),
     password: '',
+    refreshInterval: String(account.refreshInterval ?? 0),
   });
 
   return (
@@ -218,6 +220,21 @@ function AccountEditForm({ account, onSave, onCancel }: {
         <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })}
           placeholder="如需修改密码请填写"
           className="w-full mt-0.5 px-2 py-1 text-xs rounded bg-[var(--color-panel)] border border-[var(--color-border)] outline-none focus:border-[var(--color-accent)]" />
+      </div>
+      <div className="flex items-center justify-between">
+        <label className="text-[10px] text-[var(--color-text-muted)]">自动刷新间隔</label>
+        <select
+          value={form.refreshInterval}
+          onChange={(e) => setForm({ ...form, refreshInterval: e.target.value })}
+          className="px-2 py-1 text-xs bg-[var(--color-panel)] border border-[var(--color-border)] rounded text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-accent)]"
+        >
+          <option value="0">关闭</option>
+          <option value="60">1 分钟</option>
+          <option value="300">5 分钟</option>
+          <option value="600">10 分钟</option>
+          <option value="1800">30 分钟</option>
+          <option value="3600">1 小时</option>
+        </select>
       </div>
       <div className="flex gap-2 pt-1">
         <button onClick={() => onSave(form)}

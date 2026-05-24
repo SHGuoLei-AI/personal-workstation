@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { Paperclip } from 'lucide-react';
 import { useMailStore } from '../../stores/mail-store';
 
 const PAGE_SIZE = 50;
@@ -142,7 +143,10 @@ export function MailList() {
                   <span className={`text-xs truncate max-w-[160px] ${isUnread ? 'font-semibold text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)]'}`}>
                     {m.from_name || m.from_addr || '(无发件人)'}
                   </span>
-                  <span className="text-[10px] text-[var(--color-text-muted)] shrink-0">{fmtDate(m.date)}</span>
+                  <div className="flex items-center gap-1">
+                    {m.has_attachments && <Paperclip size={10} className="text-[var(--color-text-muted)] shrink-0" />}
+                    <span className="text-[10px] text-[var(--color-text-muted)] shrink-0">{fmtDate(m.date)}</span>
+                  </div>
                 </div>
                 <div className={`text-xs truncate mt-0.5 ${isUnread ? 'font-medium text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)]'}`}>
                   {m.subject || '(无主题)'}

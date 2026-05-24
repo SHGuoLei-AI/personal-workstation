@@ -8,6 +8,7 @@ export interface EmailAccount {
   smtpHost: string;
   smtpPort: number;
   useTls: boolean;
+  refreshInterval: number; // seconds, 0 = disabled
 }
 
 export interface EmailFolder {
@@ -18,6 +19,12 @@ export interface EmailFolder {
   delim: string;
   flags: string;
   subscribed: boolean;
+}
+
+export interface AttachmentMeta {
+  filename: string;
+  contentType: string;
+  size: number;
 }
 
 export interface EmailMessage {
@@ -35,6 +42,7 @@ export interface EmailMessage {
   text_body?: string;
   html_body?: string;
   has_attachments: boolean;
+  attachments?: AttachmentMeta[];
 }
 
 // ── Schedule ──
@@ -121,6 +129,7 @@ export interface ServiceState {
   email: ServiceStatus;
   wendy: ServiceStatus;
   pa: ServiceStatus;
+  calendar: ServiceStatus;
 }
 
 // ── Mail Sync ──
@@ -143,6 +152,7 @@ export interface MailAccountConfig {
   authType: 'password' | 'oauth2';
   password?: string;
   accessToken?: string;
+  refreshInterval?: number;
 }
 
 export interface MailQuery {

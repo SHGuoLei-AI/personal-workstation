@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2, Check, Edit3 } from 'lucide-react';
-import { usePaStore } from '../../stores/pa-store';
+import { useCalendarStore } from '../../stores/calendar-store';
 import type { ScheduleEvent } from '../../../shared/types';
 
 const emptyForm = { title: '', start_datetime: '', end_datetime: '', all_day: false, location: '', description: '', color: '#6366f1' };
@@ -12,7 +12,7 @@ function isExpired(e: ScheduleEvent): boolean {
 }
 
 export function SchedulePanel() {
-  const { schedule, loading, error, fetchSchedule, createSchedule, updateSchedule, deleteSchedule } = usePaStore();
+  const { events: schedule, loading, error, fetchEvents: fetchSchedule, createEvent: createSchedule, updateEvent: updateSchedule, deleteEvent: deleteSchedule } = useCalendarStore();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);

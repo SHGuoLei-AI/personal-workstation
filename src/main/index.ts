@@ -6,6 +6,8 @@ import { registerAgentHandlers } from './ipc/agent-handlers';
 import { registerBridgeHandlers } from './ipc/bridge-handlers';
 import { registerMailHandlers, initMailService } from './ipc/mail-handlers';
 import { registerSettingsHandlers } from './ipc/settings-handlers';
+import { registerCalendarHandlers } from './ipc/calendar-handlers';
+import { registerHealthHandlers } from './ipc/health-handlers';
 
 let mainWindow: electron.BrowserWindow | null = null;
 
@@ -53,12 +55,8 @@ function registerIpcHandlers() {
   // Mail service
   initMailService();
 
-  // Service status
-  electron.ipcMain.handle(IPC.APP_SERVICE_STATUS, () => ({
-    email: 'running' as const,
-    wendy: 'stopped' as const,
-    pa: 'running' as const,
-  }));
+  // Health check handlers
+  registerHealthHandlers();
 
   // PA handlers
   registerPaHandlers();
@@ -74,4 +72,7 @@ function registerIpcHandlers() {
 
   // Settings handlers
   registerSettingsHandlers();
+
+  // Calendar handlers
+  registerCalendarHandlers();
 }

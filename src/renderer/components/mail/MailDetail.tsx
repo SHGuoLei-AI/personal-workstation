@@ -1,4 +1,12 @@
 import { useMailStore } from '../../stores/mail-store';
+import { Paperclip } from 'lucide-react';
+import type { AttachmentMeta } from '../../../shared/types';
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1048576).toFixed(1)} MB`;
+}
 
 interface Props {
   onReply?: () => void;
@@ -79,11 +87,31 @@ export function MailDetail({ onReply }: Props) {
           <div className="text-xs text-[var(--color-text-muted)]">（邮件正文未加载）</div>
         )}
 
-        {m.has_attachments ? (
+        {m.attachments && m.attachments.length > 0 && (
           <div className="mt-4 pt-4 border-t border-[var(--color-border)]">
-            <span className="text-xs text-[var(--color-text-muted)]">📎 包含附件</span>
+            <div className="flex items-center gap-1.5 mb-2">
+              <Paperclip size={13} className="text-[var(--color-text-muted)]" />
+              <span className="text-xs font-medium text-[var(--color-text-secondary)]">
+                {m.attachments.length} 个附件
+              </span>
+            </div>
+            <div className="space-y-1">
+              {m.attachments.map((att: AttachmentMeta, i: number) => (
+                <div
+                  key={i}
+                  className="flex items-center justify-between px-2 py-1.5 rounded bg-[var(--color-surface)] border border-[var(--color-border)] text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[var(--color-text-primary)] truncate">{att.filename}</span>
+                    <span className="text-[10px] text-[var(--color-text-muted)] shrink-0">
+                      {att.contentType} · {formatSize(att.size)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
-        ) : null}
+        )}
       </div>
     </div>
   );

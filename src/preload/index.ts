@@ -13,21 +13,12 @@ const api = {
   // App
   ping: () => electron.ipcRenderer.invoke(IPC.APP_PING),
   getServiceStatus: () => electron.ipcRenderer.invoke(IPC.APP_SERVICE_STATUS) as Promise<ServiceState>,
+  checkServiceHealth: () => electron.ipcRenderer.invoke(IPC.APP_CHECK_SERVICE_HEALTH) as Promise<ServiceState>,
   onServiceStatus: (cb: (status: ServiceState) => void) => {
     const listener = (_e: electron.IpcRendererEvent, data: ServiceState) => cb(data);
     electron.ipcRenderer.on(IPC.APP_SERVICE_STATUS, listener);
     return () => electron.ipcRenderer.removeListener(IPC.APP_SERVICE_STATUS, listener);
   },
-
-  // Schedule
-  getSchedule: (dateFrom?: string, dateTo?: string) =>
-    electron.ipcRenderer.invoke(IPC.PA_GET_SCHEDULE, dateFrom, dateTo) as Promise<{ items: ScheduleEvent[]; total: number }>,
-  createSchedule: (data: Partial<ScheduleEvent>) =>
-    electron.ipcRenderer.invoke(IPC.PA_CREATE_SCHEDULE, data) as Promise<ScheduleEvent>,
-  updateSchedule: (id: number, data: Partial<ScheduleEvent>) =>
-    electron.ipcRenderer.invoke(IPC.PA_UPDATE_SCHEDULE, id, data) as Promise<ScheduleEvent>,
-  deleteSchedule: (id: number) =>
-    electron.ipcRenderer.invoke(IPC.PA_DELETE_SCHEDULE, id) as Promise<{ deleted: boolean }>,
 
   // Wishlist
   getWishlist: (status?: string) =>
@@ -140,10 +131,20 @@ const api = {
   bridgeReply: (taskId: string, result: string) =>
     electron.ipcRenderer.invoke(IPC.BRIDGE_REPLY, taskId, result),
 
+  // Calendar (CalDAV)
+  getCalendarEvents: (from?: string, to?: string) =>
+    electron.ipcRenderer.invoke(IPC.CALENDAR_GET_EVENTS, from, to) as Promise<ScheduleEvent[]>,
+  createCalendarEvent: (data: Partial<ScheduleEvent>) =>
+    electron.ipcRenderer.invoke(IPC.CALENDAR_CREATE_EVENT, data) as Promise<ScheduleEvent>,
+  updateCalendarEvent: (id: number, data: Partial<ScheduleEvent>) =>
+    electron.ipcRenderer.invoke(IPC.CALENDAR_UPDATE_EVENT, id, data),
+  deleteCalendarEvent: (id: number) =>
+    electron.ipcRenderer.invoke(IPC.CALENDAR_DELETE_EVENT, id),
+
   // Settings
-  getSettings: () => electron.ipcRenderer.invoke(IPC.SETTINGS_GET) as Promise<{ paUrl: string }>,
-  updateSettings: (patch: { paUrl?: string }) =>
-    electron.ipcRenderer.invoke(IPC.SETTINGS_SET, patch) as Promise<{ paUrl: string }>,
+  getSettings: () => electron.ipcRenderer.invoke(IPC.SETTINGS_GET) as Promise<{ paUrl: string; hideDoneSchedule: boolean; caldavUrl: string; caldavUser: string; caldavPass: string; paRefreshInterval: number; calendarRefreshInterval: number }>,
+  updateSettings: (patch: { paUrl?: string; hideDoneSchedule?: boolean; caldavUrl?: string; caldavUser?: string; caldavPass?: string; paRefreshInterval?: number; calendarRefreshInterval?: number }) =>
+    electron.ipcRenderer.invoke(IPC.SETTINGS_SET, patch) as Promise<{ paUrl: string; hideDoneSchedule: boolean; caldavUrl: string; caldavUser: string; caldavPass: string; paRefreshInterval: number; calendarRefreshInterval: number }>,
 
   // Unified Search
   searchAll: (query: string) =>

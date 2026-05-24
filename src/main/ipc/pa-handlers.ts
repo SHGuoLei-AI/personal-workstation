@@ -21,23 +21,6 @@ async function paFetch(method: string, path: string, body?: unknown) {
 }
 
 export function registerPaHandlers() {
-  // Schedule
-  electron.ipcMain.handle(IPC.PA_GET_SCHEDULE, async (_e, dateFrom?: string, dateTo?: string) => {
-    const params = new URLSearchParams();
-    if (dateFrom) params.set('date_from', dateFrom);
-    if (dateTo) params.set('date_to', dateTo);
-    return paFetch('GET', `/api/schedule?${params.toString()}`);
-  });
-
-  electron.ipcMain.handle(IPC.PA_CREATE_SCHEDULE, async (_e, data) =>
-    paFetch('POST', '/api/schedule', data));
-
-  electron.ipcMain.handle(IPC.PA_UPDATE_SCHEDULE, async (_e, id, data) =>
-    paFetch('PUT', `/api/schedule/${id}`, data));
-
-  electron.ipcMain.handle(IPC.PA_DELETE_SCHEDULE, async (_e, id) =>
-    paFetch('DELETE', `/api/schedule/${id}`));
-
   // Wishlist
   electron.ipcMain.handle(IPC.PA_GET_WISHLIST, async (_e, status?: string) => {
     const params = status ? `?status=${encodeURIComponent(status)}` : '';
